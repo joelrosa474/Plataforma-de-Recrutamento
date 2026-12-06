@@ -18,6 +18,10 @@ export type ApiApplication = {
   candidato_id: number;
   fase_atual: "Triagem" | "Entrevista" | "Contratado" | "Reprovado";
   match_score: number | null;
+  vaga_titulo?: string | null;
+  vaga_localizacao?: string | null;
+  vaga_modalidade?: string | null;
+  vaga_status?: string | null;
   feedback_ia?: string | null;
   analise_match_ia?: {
     competencias_alinhadas: string[];
@@ -132,12 +136,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
     const error = payload?.error;
+    const fields: ApiFieldError[] | undefined = error?.fields;
+    let message: string = error?.message ?? payload?.detail ?? "Não foi possível concluir a operação.";
+    if (Array.isArray(fields) && fields.length > 0 && fields[0]?.msg) {
+      const firstLoc = fields[0].loc?.filter((p) => p !== "body").join(".");
+      const cleanedMsg = String(fields[0].msg).replace(/^Value error,\s*/i, "");
+      message = firstLoc ? `${firstLoc}: ${cleanedMsg}` : cleanedMsg;
+    }
     throw new ApiError(
-      error?.message ?? payload?.detail ?? "Não foi possível concluir a operação.",
+      message,
       error?.code ?? "request_failed",
       error?.status ?? response.status,
       error?.request_id ?? response.headers.get("X-Request-Id") ?? undefined,
-      error?.fields,
+      fields,
     );
   }
   if (response.status === 204) return undefined as T;
@@ -180,6 +191,7 @@ export const api = {
     request<ApiJob>("/api/vagas/", { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(data) }),
   updateJob: (id: number, data: Pick<ApiJob, "titulo" | "descricao" | "requisitos" | "localizacao" | "modalidade" | "area">, token?: string) => request<ApiJob>(`/api/vagas/${id}`, { method: "PUT", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(data) }),
   pauseJob: (id: number, token?: string) => request<ApiJob>(`/api/vagas/${id}/pausar`, { method: "PUT", headers: token ? { Authorization: `Bearer ${token}` } : {} }),
+  reopenJob: (id: number, token?: string) => request<ApiJob>(`/api/vagas/${id}/reabrir`, { method: "PUT", headers: token ? { Authorization: `Bearer ${token}` } : {} }),
   closeJob: (id: number, token?: string) =>
     request<ApiJob>(`/api/vagas/${id}/fechar`, { method: "PUT", headers: token ? { Authorization: `Bearer ${token}` } : {} }),
   deleteJob: (id: number, token?: string) => request<void>(`/api/vagas/${id}`, { method: "DELETE", headers: token ? { Authorization: `Bearer ${token}` } : {} }),
@@ -192,11 +204,12 @@ export const api = {
   myApplications: (token?: string) => request<ApiApplication[]>("/api/candidaturas/minhas", { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
   applicationsByJob: (jobId: number, token?: string) => request<ApiApplication[]>(`/api/candidaturas/vaga/${jobId}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
   downloadResume: async (applicationId: number, token?: string): Promise<Blob> => {
+    const authToken = token || getSession()?.token;
     let res: Response;
     try {
       res = await fetch(`${API_URL}/api/candidaturas/${applicationId}/curriculo`, {
         credentials: "include",
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
       });
     } catch {
       throw new ApiError("Não foi possível ligar ao servidor. Verifique a sua ligação e tente novamente.", "network_error", 0);
@@ -278,10 +291,12 @@ export function saveSession(token: string | undefined, user: SessionUser) {
   const existing = getSession();
   const tokenToSave = token || existing?.token;
   window.localStorage.setItem("rh-session", JSON.stringify({ token: tokenToSave, user }));
+  window.dispatchEvent(new Event("rh-session-updated"));
 }
 
 export function clearSession() {
   if (typeof window !== "undefined") {
     window.localStorage.removeItem("rh-session");
+    window.dispatchEvent(new Event("rh-session-updated"));
   }
 }

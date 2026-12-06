@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useSidebar } from "./SidebarContext";
+import { api } from "@/lib/api";
 import logoSalu from "@/fotos/Salú (2).png";
 
 interface SidebarProps {
@@ -57,8 +58,12 @@ export function Sidebar({ role }: SidebarProps) {
     ];
   }
 
-  function handleLogout() {
-    window.localStorage.removeItem("rh-session");
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } catch {
+      // Ignora erro de rede ao terminar sessão localmente
+    }
     close();
     router.push("/");
   }

@@ -1,22 +1,34 @@
 "use client";
 
-import { ChangeEvent, useEffect, useState } from "react";
+import { ChangeEvent, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { BriefcaseBusiness, FileText, Search, X, Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
 import { api, ApiJob, getSession, RecommendedJob } from "@/lib/api";
 import { LoadingModal } from "@/components/ui/LoadingModal";
 import { SuccessModal } from "@/components/ui/SuccessModal";
 
 export default function CandidateDashboard() {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-7xl px-4 py-12 text-sm text-slate-500">A carregar oportunidades…</div>}>
+      <CandidateDashboardContent />
+    </Suspense>
+  );
+}
+
+function CandidateDashboardContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [jobs, setJobs] = useState<ApiJob[]>([]);
-  const [query, setQuery] = useState("");
+  const [totalJobs, setTotalJobs] = useState(0);
+  const [pagina, setPagina] = useState(1);
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const [localizacao, setLocalizacao] = useState("");
   const [modalidade, setModalidade] = useState("");
   const [area, setArea] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [modalError, setModalError] = useState("");
   const [selected, setSelected] = useState<ApiJob | null>(null);
   const [resume, setResume] = useState<File | null>(null);
   const [applying, setApplying] = useState(false);
@@ -25,12 +37,36 @@ export default function CandidateDashboard() {
   const [recommendations, setRecommendations] = useState<RecommendedJob[]>([]);
 
   useEffect(() => {
+    const q = searchParams.get("q") ?? "";
+    if (q) {
+      setQuery(q);
+      setPagina(1);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    let active = true;
     setLoading(true);
-    api.searchJobs({ termo: query, localizacao, modalidade, area })
-      .then((result) => setJobs(result.items))
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [query, localizacao, modalidade, area]);
+    const timer = setTimeout(() => {
+      api.searchJobs({ termo: query, localizacao, modalidade, area, pagina })
+        .then((result) => {
+          if (!active) return;
+          setJobs(result.items);
+          setTotalJobs(result.total);
+          setError("");
+        })
+        .catch((e: Error) => {
+          if (active) setError(e.message);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, localizacao, modalidade, area, pagina]);
 
   useEffect(() => {
     const session = getSession();
@@ -41,15 +77,15 @@ export default function CandidateDashboard() {
   async function apply() {
     const session = getSession();
     if (!session || session.user.tipo_perfil !== "Candidato") {
-      setError("Inicie sessão com uma conta de Candidato para se candidatar.");
+      setModalError("Inicie sessão com uma conta de Candidato para se candidatar.");
       return;
     }
     if (!selected || !resume) {
-      setError("Selecione o seu currículo em PDF.");
+      setModalError("Selecione o seu currículo em PDF.");
       return;
     }
     setApplying(true);
-    setError("");
+    setModalError("");
     try {
       await api.apply(selected.id, resume, session.token);
       const vagaTitulo = selected.titulo;
@@ -58,11 +94,13 @@ export default function CandidateDashboard() {
       setSuccessMessage(`A sua candidatura para "${vagaTitulo}" foi enviada com sucesso! A nossa IA está a analisar o seu perfil.`);
       setShowSuccessModal(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível enviar a candidatura.");
+      setModalError(e instanceof Error ? e.message : "Não foi possível enviar a candidatura.");
     } finally {
       setApplying(false);
     }
   }
+
+  const totalPages = Math.max(1, Math.ceil(totalJobs / 12));
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10 space-y-6 sm:space-y-8">
@@ -118,7 +156,7 @@ export default function CandidateDashboard() {
             <Link href="/candidate/profile" className="shrink-0 text-xs font-bold text-sky-700 hover:text-sky-900">Atualizar perfil</Link>
           </div>
           <div className="mt-4 grid gap-3 md:grid-cols-3">
-            {recommendations.map((job) => <article key={job.id} className="rounded-xl border border-white bg-white/90 p-4 shadow-sm"><div className="flex items-start justify-between gap-2"><h3 className="font-bold text-slate-950">{job.titulo}</h3><span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-800">{job.match_score.toFixed(0)}%</span></div><p className="mt-1 text-xs text-sky-700">{[job.area, job.localizacao, job.modalidade].filter(Boolean).join(" · ")}</p><ul className="mt-3 space-y-1 text-xs leading-relaxed text-slate-600">{job.motivos.slice(0, 2).map((motivo) => <li key={motivo}>• {motivo}</li>)}</ul><button type="button" onClick={() => setSelected(job)} className="mt-4 text-xs font-bold text-sky-700 hover:text-sky-900">Ver vaga e candidatar-me →</button></article>)}
+            {recommendations.map((job) => <article key={job.id} className="rounded-xl border border-white bg-white/90 p-4 shadow-sm"><div className="flex items-start justify-between gap-2"><h3 className="font-bold text-slate-950">{job.titulo}</h3><span className="shrink-0 rounded-full bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-800">{job.match_score.toFixed(0)}%</span></div><p className="mt-1 text-xs text-sky-700">{[job.area, job.localizacao, job.modalidade].filter(Boolean).join(" · ")}</p><ul className="mt-3 space-y-1 text-xs leading-relaxed text-slate-600">{job.motivos.slice(0, 2).map((motivo) => <li key={motivo}>• {motivo}</li>)}</ul><button type="button" onClick={() => { setSelected(job); setModalError(""); setResume(null); }} className="mt-4 text-xs font-bold text-sky-700 hover:text-sky-900">Ver vaga e candidatar-me →</button></article>)}
           </div>
         </section>
       )}
@@ -129,21 +167,21 @@ export default function CandidateDashboard() {
           <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setPagina(1); }}
             placeholder="Cargo, competência ou palavra-chave…"
             className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-3 pl-11 pr-4 text-base sm:text-sm outline-none transition focus:border-sky-500 focus:bg-white focus:ring-1 focus:ring-sky-500"
           />
         </label>
         <input
           value={localizacao}
-          onChange={(e) => setLocalizacao(e.target.value)}
+          onChange={(e) => { setLocalizacao(e.target.value); setPagina(1); }}
           placeholder="Localização (ex: Luanda)"
           className="rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-3 text-base sm:text-sm outline-none transition focus:border-sky-500 focus:bg-white focus:ring-1 focus:ring-sky-500"
         />
         <div className="grid grid-cols-2 gap-2">
           <select
             value={modalidade}
-            onChange={(e) => setModalidade(e.target.value)}
+            onChange={(e) => { setModalidade(e.target.value); setPagina(1); }}
             className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs font-semibold text-slate-700 outline-none transition focus:border-sky-500 focus:bg-white"
           >
             <option value="">Modalidade</option>
@@ -153,7 +191,7 @@ export default function CandidateDashboard() {
           </select>
           <select
             value={area}
-            onChange={(e) => setArea(e.target.value)}
+            onChange={(e) => { setArea(e.target.value); setPagina(1); }}
             className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs font-semibold text-slate-700 outline-none transition focus:border-sky-500 focus:bg-white"
           >
             <option value="">Área</option>
@@ -221,7 +259,7 @@ export default function CandidateDashboard() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setSelected(job)}
+                  onClick={() => { setSelected(job); setModalError(""); setResume(null); }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-sky-700"
                 >
                   Candidatar-me
@@ -230,6 +268,30 @@ export default function CandidateDashboard() {
               </div>
             </article>
           ))}
+        </div>
+      )}
+
+      {!loading && totalPages > 1 && (
+        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
+          <span className="text-slate-600">Página {pagina} de {totalPages} ({totalJobs} vagas)</span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={pagina <= 1}
+              onClick={() => setPagina((p) => Math.max(1, p - 1))}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              disabled={pagina >= totalPages}
+              onClick={() => setPagina((p) => Math.min(totalPages, p + 1))}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              Seguinte
+            </button>
+          </div>
         </div>
       )}
 
@@ -265,12 +327,28 @@ export default function CandidateDashboard() {
               </div>
               <button
                 type="button"
-                onClick={() => { setSelected(null); setError(""); setResume(null); }}
+                onClick={() => { setSelected(null); setModalError(""); setResume(null); }}
                 aria-label="Fechar"
                 className="rounded-lg p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
               >
                 <X className="h-5 w-5" />
               </button>
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4 text-xs sm:text-sm text-slate-700">
+              <p className="whitespace-pre-wrap leading-relaxed">{selected.descricao}</p>
+              {selected.requisitos.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {selected.requisitos.map((req) => (
+                    <span key={req} className="rounded-md bg-white border border-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">
+                      {req}
+                    </span>
+                  ))}
+                </div>
+              )}
+              <Link href={`/jobs/${selected.id}`} className="inline-block text-xs font-semibold text-sky-700 hover:underline">
+                Abrir página completa da vaga →
+              </Link>
             </div>
 
             <div className="space-y-2">
@@ -288,16 +366,16 @@ export default function CandidateDashboard() {
               </p>
             </div>
 
-            {error && (
+            {modalError && (
               <div role="alert" className="rounded-lg bg-red-50 border border-red-200 p-3 text-xs font-semibold text-red-700">
-                {error}
+                {modalError}
               </div>
             )}
 
             <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => { setSelected(null); setError(""); setResume(null); }}
+                onClick={() => { setSelected(null); setModalError(""); setResume(null); }}
                 className="w-full sm:w-auto rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition"
               >
                 Cancelar

@@ -3,11 +3,13 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, KeyRound, Mail, Trash2, X, CheckCircle2, AlertCircle } from "lucide-react";
-import { api, getSession, saveSession } from "@/lib/api";
+import { api, clearSession, getSession, saveSession } from "@/lib/api";
 
 export default function CompanySettingsPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -17,15 +19,20 @@ export default function CompanySettingsPage() {
     event.preventDefault();
     const session = getSession();
     if (!session) return;
-    const form = new FormData(event.currentTarget);
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+    setSavingEmail(true);
     try {
       const user = await api.updateEmail(String(form.get("email")), String(form.get("senha")), session.token);
       saveSession(session.token, user);
       setMessage("E-mail atualizado com sucesso.");
       setError("");
+      formEl.reset();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível atualizar o e-mail.");
       setMessage("");
+    } finally {
+      setSavingEmail(false);
     }
   }
 
@@ -35,6 +42,7 @@ export default function CompanySettingsPage() {
     if (!session) return;
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    setSavingPassword(true);
     try {
       await api.updatePassword(String(form.get("senha_atual")), String(form.get("nova_senha")), session.token);
       setMessage("Palavra-passe atualizada com sucesso.");
@@ -43,6 +51,8 @@ export default function CompanySettingsPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível atualizar a palavra-passe.");
       setMessage("");
+    } finally {
+      setSavingPassword(false);
     }
   }
 
@@ -57,7 +67,7 @@ export default function CompanySettingsPage() {
     setError("");
     try {
       await api.deleteAccount(deletePassword, session.token);
-      window.localStorage.removeItem("rh-session");
+      await api.logout().catch(() => clearSession());
       router.push("/");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível eliminar a conta.");
@@ -117,9 +127,10 @@ export default function CompanySettingsPage() {
         </div>
         <button
           type="submit"
-          className="w-full sm:w-auto rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700"
+          disabled={savingEmail}
+          className="w-full sm:w-auto rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-50"
         >
-          Guardar Novo E-mail
+          {savingEmail ? "A guardar…" : "Guardar Novo E-mail"}
         </button>
       </form>
 
@@ -155,9 +166,10 @@ export default function CompanySettingsPage() {
         </div>
         <button
           type="submit"
-          className="w-full sm:w-auto rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700"
+          disabled={savingPassword}
+          className="w-full sm:w-auto rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-50"
         >
-          Atualizar Palavra-passe
+          {savingPassword ? "A atualizar…" : "Atualizar Palavra-passe"}
         </button>
       </form>
 

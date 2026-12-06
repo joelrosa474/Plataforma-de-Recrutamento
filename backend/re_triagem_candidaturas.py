@@ -85,7 +85,15 @@ def re_triar_candidatura(db, candidatura: CandidaturaModel, vaga: VagaModel, dry
             "feedback_preview": feedback[:100] + "…" if len(feedback) > 100 else feedback,
         }
 
-    # Aplicar na BD
+    score_anterior = candidatura.match_score
+
+    # Aplicar na BD apenas se não caiu no fallback de erro da API
+    if feedback.startswith("Nao foi possivel gerar a justificativa detalhada"):
+        return {
+            "status": "IGNORADA",
+            "motivo": "Instabilidade temporária da IA — registo anterior preservado",
+        }
+
     candidatura.match_score = score
     candidatura.feedback_ia = feedback
     candidatura.analise_match_ia = json.dumps(analise, ensure_ascii=False) if analise else None
@@ -94,7 +102,7 @@ def re_triar_candidatura(db, candidatura: CandidaturaModel, vaga: VagaModel, dry
 
     return {
         "status": "ATUALIZADA",
-        "score_anterior": candidatura.match_score,
+        "score_anterior": score_anterior,
         "score_novo": round(score, 1),
         "fase_anterior": fase_anterior,
         "nova_fase": nova_fase,

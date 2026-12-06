@@ -1,6 +1,6 @@
 import asyncio
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -25,13 +25,18 @@ class NotificacaoResponse(BaseModel):
     data_criacao: datetime
 
 
+def _as_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if isinstance(dt, datetime) and dt.tzinfo is None else dt
+
+
 def serializar(item: NotificacaoModel) -> dict:
+    dt = _as_utc(item.data_criacao) if isinstance(item.data_criacao, datetime) else item.data_criacao
     return {
         "id": item.id,
         "titulo": item.titulo,
         "mensagem": item.mensagem,
         "lida": bool(item.lida),
-        "data_criacao": item.data_criacao.isoformat() if hasattr(item.data_criacao, "isoformat") else str(item.data_criacao),
+        "data_criacao": dt.isoformat() if hasattr(dt, "isoformat") else str(dt),
     }
 
 
@@ -62,7 +67,7 @@ def listar_notificacoes(current_user = Depends(get_current_user), db: Session = 
             "titulo": item.titulo,
             "mensagem": item.mensagem,
             "lida": bool(item.lida),
-            "data_criacao": item.data_criacao
+            "data_criacao": _as_utc(item.data_criacao)
         }
         for item in items
     ]
@@ -95,6 +100,8 @@ async def stream_notificacoes(
 
     try:
         payload = JWTService.decodificar_token(auth_token)
+        if payload.get("type") != "access":
+            raise ValueError("Tipo de token inválido.")
         user_id = int(payload.get("sub"))
     except Exception:
         raise HTTPException(status_code=401, detail="Token inválido ou expirado.")
@@ -144,7 +151,7 @@ def marcar_como_lida(notificacao_id: int, current_user = Depends(get_current_use
         "titulo": item.titulo,
         "mensagem": item.mensagem,
         "lida": bool(item.lida),
-        "data_criacao": item.data_criacao
+        "data_criacao": _as_utc(item.data_criacao)
     }
 
 

@@ -10,7 +10,12 @@ MAX_PASSWORD_BYTES = 72
 class Hasher:
     @staticmethod
     def verificar_senha(senha_plana: str, senha_hash: str) -> bool:
-        return pwd_context.verify(senha_plana, senha_hash)
+        if not senha_hash or not isinstance(senha_plana, str):
+            return False
+        try:
+            return pwd_context.verify(senha_plana, senha_hash)
+        except (ValueError, TypeError):
+            return False
 
     @staticmethod
     def gerar_hash(senha: str) -> str:

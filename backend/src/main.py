@@ -26,7 +26,10 @@ if not logger.handlers:
 
 def get_allowed_origins() -> list[str]:
     raw = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000,https://plataforma-de-recrutamento-rouge.vercel.app")
-    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    origins = [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
+    frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+    if frontend_url and frontend_url not in origins:
+        origins.append(frontend_url)
     if "https://plataforma-de-recrutamento-rouge.vercel.app" not in origins:
         origins.append("https://plataforma-de-recrutamento-rouge.vercel.app")
     return origins
@@ -65,14 +68,15 @@ async def request_logging_and_headers(request: Request, call_next):
     # As operações autenticadas usam cookies. Rejeitar uma origem explícita que
     # não esteja autorizada reduz o risco de CSRF, mantendo compatibilidade com
     # clientes não-browser (que não enviam o cabeçalho Origin).
-    origin = request.headers.get("origin")
+    origin = (request.headers.get("origin") or "").strip().rstrip("/")
     allowed_origins = get_csrf_trusted_origins()
-    has_auth_header = bool(request.headers.get("authorization"))
+    has_session_cookie = bool(request.cookies.get("rh_access_token"))
+    auth_header = request.headers.get("authorization") or ""
+    has_bearer_only = auth_header.startswith("Bearer ") and not has_session_cookie
     is_trusted_origin = (
         not origin
         or origin in allowed_origins
-        or origin.endswith(".vercel.app")
-        or has_auth_header
+        or has_bearer_only
     )
     if request.method not in SAFE_METHODS and not is_trusted_origin:
         response = JSONResponse(
@@ -222,7 +226,7 @@ async def generic_exception_handler(request: Request, exc: Exception):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_allowed_origins(),
-    allow_origin_regex=r"^https://.*\.vercel\.app$|^http://localhost(:\d+)?$|^http://127\.0\.0\.1(:\d+)?$|^http://192\.168\.\d+\.\d+(:\d+)?$",
+    allow_origin_regex=r"^http://localhost(:\d+)?$|^http://127\.0\.0\.1(:\d+)?$|^http://192\.168\.\d+\.\d+(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

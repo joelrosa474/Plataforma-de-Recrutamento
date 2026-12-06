@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 
 class Vaga(BaseModel):
     id: Optional[int] = None
@@ -12,10 +12,13 @@ class Vaga(BaseModel):
     localizacao: Optional[str] = None
     modalidade: Optional[str] = None
     area: Optional[str] = None
-    data_criacao: datetime = Field(default_factory=datetime.now)
+    data_criacao: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     def fechar_vaga(self):
         self.status = "Fechada"
 
     def pausar_vaga(self):
         self.status = "Pausada"
+
+    def reabrir_vaga(self):
+        self.status = "Aberta"

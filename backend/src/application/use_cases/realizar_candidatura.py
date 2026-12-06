@@ -92,7 +92,7 @@ class RealizarCandidaturaUseCase:
             return salva
         except Exception as e:
             logger.error(f"Erro em background task de IA para candidatura {candidatura_id}: {e}")
-            return candidatura
+            return None
 
     def listar_candidatos_da_vaga(self, vaga_id: int) -> list[Candidatura]:
         return self.candidatura_repo.buscar_por_vaga(vaga_id)

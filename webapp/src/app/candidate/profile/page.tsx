@@ -7,14 +7,21 @@ import { api, getSession, saveSession, SessionUser } from "@/lib/api";
 
 export default function CandidateProfilePage() {
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const session = getSession();
-    if (!session) return;
-    api.myProfile(session.token).then(setUser).catch((e: Error) => setError(e.message));
+    if (!session) {
+      setLoadingProfile(false);
+      return;
+    }
+    api.myProfile(session.token)
+      .then(setUser)
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoadingProfile(false));
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -95,7 +102,12 @@ export default function CandidateProfilePage() {
           </div>
         )}
 
-        <form key={user?.id} onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2">
+        {loadingProfile ? (
+          <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">
+            A carregar os dados do seu perfil…
+          </div>
+        ) : !user ? null : (
+        <form onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2">
           <label className="block text-xs sm:text-sm font-semibold text-slate-800">
             Nome Completo *
             <input
@@ -187,6 +199,7 @@ export default function CandidateProfilePage() {
             </button>
           </div>
         </form>
+        )}
       </section>
     </div>
   );

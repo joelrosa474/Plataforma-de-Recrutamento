@@ -26,7 +26,7 @@ export function NotificationsPanel() {
     if (!session) return;
 
     // Conexão em tempo real via Server-Sent Events (SSE)
-    const streamUrl = api.notificationsStreamUrl();
+    const streamUrl = api.notificationsStreamUrl(session.token);
     const eventSource = new EventSource(streamUrl, { withCredentials: true });
 
     eventSource.addEventListener("notification", (event) => {

@@ -27,6 +27,7 @@ export default function AdminModerationPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("todas");
   const [jobToDelete, setJobToDelete] = useState<AdminJob | null>(null);
+  const [deletingJob, setDeletingJob] = useState(false);
   const [updatingJobId, setUpdatingJobId] = useState<number | null>(null);
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null);
 
@@ -66,6 +67,7 @@ export default function AdminModerationPage() {
 
   async function handleDeleteJob() {
     if (!session || !jobToDelete) return;
+    setDeletingJob(true);
     setError("");
     try {
       await api.deleteAdminJob(jobToDelete.id, session.token);
@@ -75,6 +77,8 @@ export default function AdminModerationPage() {
       setTimeout(() => setSuccessMsg(""), 4000);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erro ao excluir vaga.");
+    } finally {
+      setDeletingJob(false);
     }
   }
 
@@ -395,9 +399,10 @@ export default function AdminModerationPage() {
               <button
                 type="button"
                 onClick={handleDeleteJob}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 transition-colors"
+                disabled={deletingJob}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
               >
-                Excluir Vaga
+                {deletingJob ? "A excluir…" : "Excluir Vaga"}
               </button>
             </div>
           </div>

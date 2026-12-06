@@ -24,6 +24,14 @@ RATE_LIMITER = AuthRateLimiter(max_attempts=5, window_seconds=60)
 email_service = EmailService()
 
 
+def _is_production() -> bool:
+    return (
+        os.getenv("APP_ENV", "development").strip().lower() == "production"
+        or bool(os.getenv("RENDER"))
+        or bool(os.getenv("VERCEL"))
+    )
+
+
 def get_auth_use_case(db: Session = Depends(get_db)):
     repo = UsuarioRepositorySQLAlchemy(db)
     return AutenticacaoUseCase(usuario_repo=repo)
@@ -72,11 +80,11 @@ class TokenResponse(BaseModel):
 
 class AtualizarPerfilRequest(BaseModel):
     nome: str = Field(min_length=2, max_length=100)
-    localizacao: str | None = None
-    experiencia: str | None = None
-    competencias: List[str] = []
-    linkedin_url: str | None = None
-    github_url: str | None = None
+    localizacao: str | None = Field(default=None, max_length=120)
+    experiencia: str | None = Field(default=None, max_length=4000)
+    competencias: List[str] = Field(default_factory=list, max_length=50)
+    linkedin_url: str | None = Field(default=None, max_length=500)
+    github_url: str | None = Field(default=None, max_length=500)
     perfil_publico_talentos: Optional[bool] = None
 
     @field_validator("nome")
@@ -87,6 +95,16 @@ class AtualizarPerfilRequest(BaseModel):
             raise ValueError("O nome é obrigatório")
         return nome
 
+    @field_validator("linkedin_url", "github_url")
+    @classmethod
+    def validar_url_perfil(cls, valor: str | None) -> str | None:
+        if not valor or not valor.strip():
+            return None
+        link = valor.strip()
+        if not link.startswith(("https://", "http://")):
+            raise ValueError("O URL deve começar com http:// ou https://")
+        return link
+
 
 class AtualizarEmailRequest(BaseModel):
     email: EmailStr
@@ -96,6 +114,13 @@ class AtualizarEmailRequest(BaseModel):
 class AtualizarSenhaRequest(BaseModel):
     senha_atual: str = Field(min_length=1)
     nova_senha: str = Field(min_length=8, max_length=72)
+
+    @field_validator("nova_senha")
+    @classmethod
+    def validar_nova_senha_bytes(cls, valor: str) -> str:
+        if len(valor.encode("utf-8")) > 72:
+            raise ValueError("A palavra-passe não pode exceder 72 bytes.")
+        return valor
 
 
 class ExcluirContaRequest(BaseModel):
@@ -109,6 +134,13 @@ class RecuperarSenhaRequest(BaseModel):
 class RedefinirSenhaRequest(BaseModel):
     token: str
     nova_senha: str = Field(min_length=8, max_length=72)
+
+    @field_validator("nova_senha")
+    @classmethod
+    def validar_redefinir_senha_bytes(cls, valor: str) -> str:
+        if len(valor.encode("utf-8")) > 72:
+            raise ValueError("A palavra-passe não pode exceder 72 bytes.")
+        return valor
 
 
 @router.post("/registrar", response_model=UsuarioResponse)
@@ -151,20 +183,19 @@ def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     use_case: AutenticacaoUseCase = Depends(get_auth_use_case)
 ):
-    client_key = form_data.username or "unknown"
+    email_normalizado = (form_data.username or "").strip().lower()
+    client_key = email_normalizado or "unknown"
     if not RATE_LIMITER.allow(client_key):
         raise HTTPException(status_code=429, detail="Muitas tentativas de login. Tente novamente mais tarde.")
 
     try:
-        token = use_case.login(email=form_data.username, senha_plana=form_data.password)
-        usuario = use_case.usuario_repo.buscar_por_email(form_data.username)
+        token = use_case.login(email=email_normalizado, senha_plana=form_data.password)
+        usuario = use_case.usuario_repo.buscar_por_email(email_normalizado)
+        if not usuario:
+            raise ValueError("Utilizador não encontrado.")
 
         # Configura Cookie HttpOnly Seguro para Produção
-        is_prod = (
-            os.getenv("APP_ENV", "development").lower() == "production"
-            or bool(os.getenv("RENDER"))
-            or bool(os.getenv("VERCEL"))
-        )
+        is_prod = _is_production()
         response.set_cookie(
             key="rh_access_token",
             value=token,
@@ -185,11 +216,7 @@ def login(
 @router.post("/logout")
 def logout(response: Response):
     """Limpa o cookie de sessão HttpOnly."""
-    is_prod = (
-        os.getenv("APP_ENV", "development").lower() == "production"
-        or bool(os.getenv("RENDER"))
-        or bool(os.getenv("VERCEL"))
-    )
+    is_prod = _is_production()
     response.delete_cookie(
         key="rh_access_token",
         path="/",
@@ -231,7 +258,7 @@ def solicitar_recuperacao_senha(
 
     payload = {"message": msg}
     # Em ambiente de desenvolvimento disponibiliza o token para testes locais
-    if os.getenv("APP_ENV", "development").lower() != "production":
+    if not _is_production():
         payload["debug_token"] = token
         payload["debug_reset_link"] = f"/auth?mode=reset&token={token}"
 
@@ -255,7 +282,10 @@ def redefinir_senha(request: RedefinirSenhaRequest, db: Session = Depends(get_db
     if current_fp != pwh_prefix:
         raise HTTPException(status_code=400, detail="Este link de recuperação expirou ou já foi utilizado.")
 
-    user.senha_hash = Hasher.gerar_hash(request.nova_senha)
+    try:
+        user.senha_hash = Hasher.gerar_hash(request.nova_senha)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     repo.salvar(user)
     return {"message": "Palavra-passe redefinida com sucesso. Pode agora iniciar sessão com as novas credenciais."}
 
@@ -302,11 +332,16 @@ def atualizar_email(request: AtualizarEmailRequest, current_user = Depends(get_c
     email = request.email.strip().lower()
     if not Hasher.verificar_senha(request.senha_atual, current_user.senha_hash):
         raise HTTPException(status_code=400, detail={"code": "invalid_current_password", "message": "Palavra-passe atual incorreta"})
+    if current_user.tipo_perfil != "Administrador" and email in AutenticacaoUseCase._admin_emails():
+        raise HTTPException(status_code=403, detail={"code": "forbidden_email", "message": "Não é permitido alterar para este endereço de e-mail."})
     existente = repo.buscar_por_email(email)
     if existente and existente.id != current_user.id:
         raise HTTPException(status_code=409, detail={"code": "email_already_exists", "message": "Este e-mail já está em uso"})
     current_user.email = email
-    return repo.salvar(current_user)
+    try:
+        return repo.salvar(current_user)
+    except ValueError:
+        raise HTTPException(status_code=409, detail={"code": "email_already_exists", "message": "Este e-mail já está em uso"})
 
 
 @router.put("/me/senha", status_code=204)
@@ -315,7 +350,10 @@ def atualizar_senha(request: AtualizarSenhaRequest, current_user = Depends(get_c
         raise HTTPException(status_code=400, detail="A nova palavra-passe deve ter pelo menos 8 caracteres")
     if not Hasher.verificar_senha(request.senha_atual, current_user.senha_hash):
         raise HTTPException(status_code=400, detail="Palavra-passe atual incorreta")
-    current_user.senha_hash = Hasher.gerar_hash(request.nova_senha)
+    try:
+        current_user.senha_hash = Hasher.gerar_hash(request.nova_senha)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     UsuarioRepositorySQLAlchemy(db).salvar(current_user)
 
 
@@ -323,8 +361,8 @@ def atualizar_senha(request: AtualizarSenhaRequest, current_user = Depends(get_c
 def excluir_conta(request: ExcluirContaRequest, current_user = Depends(get_current_user), db: Session = Depends(get_db)):
     if not Hasher.verificar_senha(request.senha_atual, current_user.senha_hash):
         raise HTTPException(status_code=400, detail="Palavra-passe atual incorreta")
-    if current_user.tipo_perfil == "Empresa" and db.query(VagaModel).filter(VagaModel.empresa_id == current_user.id).first():
+    if db.query(VagaModel).filter(VagaModel.empresa_id == current_user.id).first():
         raise HTTPException(status_code=409, detail="Feche ou elimine as vagas da empresa antes de eliminar a conta")
-    if current_user.tipo_perfil == "Candidato" and db.query(CandidaturaModel).filter(CandidaturaModel.candidato_id == current_user.id).first():
+    if db.query(CandidaturaModel).filter(CandidaturaModel.candidato_id == current_user.id).first():
         raise HTTPException(status_code=409, detail="Não é possível eliminar uma conta com candidaturas registadas")
     UsuarioRepositorySQLAlchemy(db).deletar(current_user.id)

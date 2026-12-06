@@ -1,5 +1,7 @@
 import json
+from datetime import timezone
 from typing import List
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from src.application.ports.candidatura_repository import CandidaturaRepository
 from src.domain.entities.candidatura import Candidatura
@@ -31,21 +33,26 @@ class CandidaturaRepositorySQLAlchemy(CandidaturaRepository):
         else:
             # Atualizar
             db_candidatura = self.db.query(CandidaturaModel).filter(CandidaturaModel.id == candidatura.id).first()
-            if db_candidatura:
-                db_candidatura.fase_atual = candidatura.fase_atual
-                db_candidatura.match_score = candidatura.match_score
-                db_candidatura.feedback_ia = candidatura.feedback_ia
-                db_candidatura.analise_match_ia = json.dumps(candidatura.analise_match_ia, ensure_ascii=False) if candidatura.analise_match_ia else None
-                if candidatura.curriculo_path:
-                    db_candidatura.curriculo_path = candidatura.curriculo_path
-                if candidatura.curriculo_nome:
-                    db_candidatura.curriculo_nome = candidatura.curriculo_nome
-                db_candidatura.entrevista_data = candidatura.entrevista_data
-                db_candidatura.entrevista_link = candidatura.entrevista_link
-                db_candidatura.entrevista_notas = candidatura.entrevista_notas
-                db_candidatura.roteiro_entrevista = json.dumps(candidatura.roteiro_entrevista, ensure_ascii=False) if candidatura.roteiro_entrevista else None
+            if not db_candidatura:
+                raise ValueError("Candidatura não encontrada.")
+            db_candidatura.fase_atual = candidatura.fase_atual
+            db_candidatura.match_score = candidatura.match_score
+            db_candidatura.feedback_ia = candidatura.feedback_ia
+            db_candidatura.analise_match_ia = json.dumps(candidatura.analise_match_ia, ensure_ascii=False) if candidatura.analise_match_ia else None
+            if candidatura.curriculo_path:
+                db_candidatura.curriculo_path = candidatura.curriculo_path
+            if candidatura.curriculo_nome:
+                db_candidatura.curriculo_nome = candidatura.curriculo_nome
+            db_candidatura.entrevista_data = candidatura.entrevista_data
+            db_candidatura.entrevista_link = candidatura.entrevista_link
+            db_candidatura.entrevista_notas = candidatura.entrevista_notas
+            db_candidatura.roteiro_entrevista = json.dumps(candidatura.roteiro_entrevista, ensure_ascii=False) if candidatura.roteiro_entrevista else None
         
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ValueError("Já existe uma candidatura sua para esta vaga.") from exc
         self.db.refresh(db_candidatura)
         return self._to_entity(db_candidatura)
 
@@ -80,9 +87,9 @@ class CandidaturaRepositorySQLAlchemy(CandidaturaRepository):
             analise_match_ia=analise_match_ia,
             curriculo_path=model.curriculo_path,
             curriculo_nome=model.curriculo_nome,
-            entrevista_data=model.entrevista_data,
+            entrevista_data=model.entrevista_data.replace(tzinfo=timezone.utc) if model.entrevista_data and model.entrevista_data.tzinfo is None else model.entrevista_data,
             entrevista_link=model.entrevista_link,
             entrevista_notas=model.entrevista_notas,
             roteiro_entrevista=roteiro_entrevista,
-            data_aplicacao=model.data_aplicacao
+            data_aplicacao=model.data_aplicacao.replace(tzinfo=timezone.utc) if model.data_aplicacao and model.data_aplicacao.tzinfo is None else model.data_aplicacao
         )

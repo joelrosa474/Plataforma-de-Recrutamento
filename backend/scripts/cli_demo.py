@@ -10,11 +10,19 @@ from src.application.ports.ai_screener_port import AIScreenerPort
 
 
 class ScreenerAgentMock(AIScreenerPort):
-    def calcular_match_score(self, curriculo_texto: str, vaga_descricao: str, vaga_requisitos: list[str]) -> float:
+    def calcular_match_score(self, curriculo_texto: str, vaga_descricao: str, vaga_requisitos: list[str], vaga_titulo: str = "") -> float:
         return 90.0
 
+    def avaliar_candidatura(self, curriculo_texto: str, vaga_descricao: str, vaga_requisitos: list[str], vaga_titulo: str = "") -> tuple[float, str, dict]:
+        return 90.0, "Avaliação simulada em modo demonstração.", {
+            "competencias_alinhadas": [],
+            "requisitos_em_falta": [],
+            "evidencias_experiencia": [],
+            "recomendacao": "Rever currículo em modo real.",
+        }
+
     def extrair_habilidades(self, curriculo_texto: str) -> list[str]:
-        return [r for r in vaga_requisitos if r.lower() in curriculo_texto.lower()]
+        return [linha.strip() for linha in curriculo_texto.split(",") if linha.strip()][:5]
 
 
 from src.application.use_cases.gerenciar_vagas import GerenciarVagasUseCase

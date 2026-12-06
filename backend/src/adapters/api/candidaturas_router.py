@@ -166,6 +166,19 @@ def executar_triagem_ia_background(candidatura_id: int, curriculo_texto: str, va
         db.close()
 
 
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+class MinhaCandidaturaResponse(Candidatura):
+    vaga_titulo: Optional[str] = None
+    vaga_localizacao: Optional[str] = None
+    vaga_modalidade: Optional[str] = None
+    vaga_status: Optional[str] = None
+
+
 class CandidatoResumo(BaseModel):
     id: int
     nome: str
@@ -214,6 +227,12 @@ async def aplicar_para_vaga(
                 "Por favor envie um currículo em formato PDF com texto pesquisável."
             )
 
+        vaga = use_case.vaga_repo.buscar_por_id(vaga_id)
+        if not vaga or vaga.status != "Aberta":
+            raise ValueError("Vaga não encontrada ou não está aberta para novas candidaturas.")
+        if any(c.vaga_id == vaga_id for c in use_case.candidatura_repo.buscar_por_candidato(current_user.id)):
+            raise ValueError("Já existe uma candidatura sua para esta vaga.")
+
         # Salva o arquivo de forma segura através do StorageService
         saved_path, clean_name = storage_service.salvar_curriculo(
             file_bytes=file_bytes,
@@ -223,14 +242,18 @@ async def aplicar_para_vaga(
         )
 
         # Salva candidatura imediatamente sem aguardar o tempo de resposta da IA
-        candidatura = use_case.aplicar_para_vaga(
-            vaga_id=vaga_id,
-            candidato_id=current_user.id,
-            curriculo_texto=curriculo_texto,
-            curriculo_path=saved_path,
-            curriculo_nome=clean_name,
-            processar_ia=False  # IA será processada em background
-        )
+        try:
+            candidatura = use_case.aplicar_para_vaga(
+                vaga_id=vaga_id,
+                candidato_id=current_user.id,
+                curriculo_texto=curriculo_texto,
+                curriculo_path=saved_path,
+                curriculo_nome=clean_name,
+                processar_ia=False  # IA será processada em background
+            )
+        except Exception:
+            storage_service.remover_arquivo(saved_path)
+            raise
 
         # Dispara a análise inteligente com Gemini em segundo plano
         background_tasks.add_task(
@@ -322,21 +345,39 @@ def listar_candidatos_da_vaga(
             feedback_ia=c.feedback_ia,
             analise_match_ia=carregar_analise_match(c.analise_match_ia),
             curriculo_nome=c.curriculo_nome,
-            entrevista_data=c.entrevista_data,
+            entrevista_data=_as_utc(c.entrevista_data),
             entrevista_link=c.entrevista_link,
             entrevista_notas=c.entrevista_notas,
             roteiro_entrevista=carregar_roteiro_entrevista(c.roteiro_entrevista),
             tem_curriculo=tem_curriculo,
-            data_aplicacao=c.data_aplicacao,
+            data_aplicacao=_as_utc(c.data_aplicacao) or c.data_aplicacao,
             candidato=candidato_resumo
         ))
 
     return resultado
 
 
-@router.get("/minhas", response_model=List[Candidatura])
-def listar_minhas_candidaturas(current_user = Depends(get_current_candidato), use_case: RealizarCandidaturaUseCase = Depends(get_candidaturas_use_case)):
-    return use_case.listar_candidaturas_do_candidato(current_user.id)
+@router.get("/minhas", response_model=List[MinhaCandidaturaResponse])
+def listar_minhas_candidaturas(
+    current_user = Depends(get_current_candidato),
+    db: Session = Depends(get_db),
+    use_case: RealizarCandidaturaUseCase = Depends(get_candidaturas_use_case),
+):
+    candidaturas = use_case.listar_candidaturas_do_candidato(current_user.id)
+    vaga_ids = list({c.vaga_id for c in candidaturas})
+    vagas_map = {}
+    if vaga_ids:
+        vagas_map = {v.id: v for v in db.query(VagaModel).filter(VagaModel.id.in_(vaga_ids)).all()}
+    return [
+        MinhaCandidaturaResponse(
+            **c.model_dump(),
+            vaga_titulo=vagas_map[c.vaga_id].titulo if c.vaga_id in vagas_map else None,
+            vaga_localizacao=vagas_map[c.vaga_id].localizacao if c.vaga_id in vagas_map else None,
+            vaga_modalidade=vagas_map[c.vaga_id].modalidade if c.vaga_id in vagas_map else None,
+            vaga_status=vagas_map[c.vaga_id].status if c.vaga_id in vagas_map else None,
+        )
+        for c in candidaturas
+    ]
 
 
 @router.get("/{candidatura_id}/curriculo")
@@ -423,7 +464,11 @@ def atualizar_fase(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if atualizada:
-        criar_notificacao(db, atualizada.candidato_id, "Atualização de candidatura", f"A sua candidatura avançou para: {request.fase_atual}.")
+        if request.fase_atual == "Reprovado":
+            msg_notif = f"A sua candidatura para '{vaga.titulo}' foi encerrada (Estado: Reprovado)."
+        else:
+            msg_notif = f"A sua candidatura avançou para: {request.fase_atual}."
+        criar_notificacao(db, atualizada.candidato_id, "Atualização de candidatura", msg_notif)
         db.commit()
 
         # Dispara e-mail transacional ao candidato notificando a nova fase com nome da empresa
@@ -465,11 +510,12 @@ def agendar_entrevista(
 
     if candidatura.fase_atual == "Triagem":
         candidatura.avancar_fase("Entrevista")
-    candidatura.entrevista_data = request.entrevista_data
+    entrevista_utc = request.entrevista_data.astimezone(timezone.utc)
+    candidatura.entrevista_data = entrevista_utc.replace(tzinfo=None)
     candidatura.entrevista_link = request.entrevista_link
     candidatura.entrevista_notas = request.entrevista_notas
     atualizada = use_case.candidatura_repo.salvar(candidatura)
-    data_formatada = request.entrevista_data.astimezone(timezone.utc).strftime("%d/%m/%Y às %H:%M UTC")
+    data_formatada = entrevista_utc.strftime("%d/%m/%Y às %H:%M UTC")
     criar_notificacao(db, atualizada.candidato_id, "Entrevista agendada", f"A sua entrevista para '{vaga.titulo}' foi agendada para {data_formatada}.")
     db.commit()
     candidato = db.query(UsuarioModel).filter(UsuarioModel.id == atualizada.candidato_id).first()

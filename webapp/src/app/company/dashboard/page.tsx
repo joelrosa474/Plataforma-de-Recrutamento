@@ -21,8 +21,11 @@ export default function CompanyDashboard() {
     api.myJobs(session.token)
       .then(async (ownJobs) => {
         setJobs(ownJobs);
-        const lists = await Promise.all(ownJobs.map((job) => api.applicationsByJob(job.id, session.token)));
-        setApplications(lists.flat());
+        const results = await Promise.allSettled(ownJobs.map((job) => api.applicationsByJob(job.id, session.token)));
+        const loadedApps = results
+          .filter((res): res is PromiseFulfilledResult<ApiApplication[]> => res.status === "fulfilled")
+          .flatMap((res) => res.value);
+        setApplications(loadedApps);
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));

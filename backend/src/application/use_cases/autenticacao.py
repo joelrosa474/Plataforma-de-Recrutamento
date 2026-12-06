@@ -1,3 +1,4 @@
+import hashlib
 import os
 import re
 from src.domain.entities.usuario import Usuario
@@ -44,7 +45,8 @@ class AutenticacaoUseCase:
             usuario.tipo_perfil = "Administrador"
             usuario = self.usuario_repo.salvar(usuario)
 
-        token_data = {"sub": str(usuario.id), "tipo_perfil": usuario.tipo_perfil}
+        pwh = hashlib.sha256((usuario.senha_hash or "").encode("utf-8")).hexdigest()[:16]
+        token_data = {"sub": str(usuario.id), "tipo_perfil": usuario.tipo_perfil, "pwh": pwh}
         return JWTService.criar_token_acesso(token_data)
 
     @staticmethod

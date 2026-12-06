@@ -183,6 +183,9 @@ def atualizar_perfil_usuario(
 ):
     if request.tipo_perfil not in {"Candidato", "Empresa", "Administrador"}:
         raise HTTPException(status_code=400, detail="Tipo de perfil inválido.")
+    admin_id = getattr(current_admin, "id", None)
+    if admin_id and admin_id == usuario_id and request.tipo_perfil != "Administrador":
+        raise HTTPException(status_code=400, detail="Não é permitido alterar o próprio perfil de administrador.")
     usuario = db.query(UsuarioModel).filter(UsuarioModel.id == usuario_id).first()
     if not usuario:
         raise HTTPException(status_code=404, detail="Utilizador não encontrado.")

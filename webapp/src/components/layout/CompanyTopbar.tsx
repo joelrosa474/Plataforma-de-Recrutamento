@@ -14,10 +14,13 @@ export function CompanyTopbar() {
   const { toggle } = useSidebar();
 
   useEffect(() => {
-    const session = getSession();
-    if (session) {
-      setUser(session.user);
-    }
+    const syncUser = () => {
+      const session = getSession();
+      setUser(session?.user ?? null);
+    };
+    syncUser();
+    window.addEventListener("rh-session-updated", syncUser);
+    return () => window.removeEventListener("rh-session-updated", syncUser);
   }, []);
 
   const initials = user?.nome

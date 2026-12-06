@@ -12,6 +12,7 @@ export default function AdminUsersPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("todos");
   const [userToDelete, setUserToDelete] = useState<SessionUser | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
   const [updatingUserId, setUpdatingUserId] = useState<number | null>(null);
 
   const session = getSession();
@@ -50,6 +51,7 @@ export default function AdminUsersPage() {
 
   async function handleDeleteUser() {
     if (!session || !userToDelete) return;
+    setDeletingUser(true);
     setError("");
     try {
       await api.deleteAdminUser(userToDelete.id, session.token);
@@ -59,6 +61,8 @@ export default function AdminUsersPage() {
       setTimeout(() => setSuccessMsg(""), 4000);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erro ao excluir utilizador.");
+    } finally {
+      setDeletingUser(false);
     }
   }
 
@@ -341,9 +345,10 @@ export default function AdminUsersPage() {
               <button
                 type="button"
                 onClick={handleDeleteUser}
-                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 transition-colors"
+                disabled={deletingUser}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
               >
-                Confirmar Exclusão
+                {deletingUser ? "A excluir…" : "Confirmar Exclusão"}
               </button>
             </div>
           </div>

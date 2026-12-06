@@ -31,9 +31,10 @@ class StorageService:
         safe_name = f"cv_vaga{vaga_id}_cand{candidato_id}_{unique_token}{ext}"
         target_path = os.path.join(self.base_dir, safe_name)
 
-        # Evita traversal
+        # Evita traversal usando commonpath
+        base_abs = os.path.abspath(self.base_dir)
         resolved = os.path.abspath(target_path)
-        if not resolved.startswith(os.path.abspath(self.base_dir)):
+        if os.path.commonpath([base_abs, resolved]) != base_abs:
             raise ValueError("Tentativa de gravação em diretório não autorizado.")
 
         with open(resolved, "wb") as f:
@@ -41,8 +42,18 @@ class StorageService:
 
         return resolved, clean_name
 
-    def arquivo_existe(self, path_or_key: Optional[str]) -> bool:
+    def caminho_seguro(self, path_or_key: Optional[str]) -> bool:
         if not path_or_key:
+            return False
+        try:
+            base_abs = os.path.abspath(self.base_dir)
+            resolved = os.path.abspath(path_or_key)
+            return os.path.commonpath([base_abs, resolved]) == base_abs
+        except ValueError:
+            return False
+
+    def arquivo_existe(self, path_or_key: Optional[str]) -> bool:
+        if not self.caminho_seguro(path_or_key):
             return False
         return os.path.exists(path_or_key)
 

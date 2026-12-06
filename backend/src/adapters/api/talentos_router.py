@@ -31,6 +31,10 @@ class TalentosPage(BaseModel):
     tamanho: int
 
 
+def _escape_like(valor: str) -> str:
+    return valor.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @router.get("/", response_model=TalentosPage)
 def pesquisar_talentos(
     termo: Optional[str] = Query(default=None, max_length=100),
@@ -47,14 +51,14 @@ def pesquisar_talentos(
     )
 
     if termo and termo.strip():
-        busca = f"%{termo.strip()}%"
+        busca = f"%{_escape_like(termo.strip())}%"
         query = query.filter(or_(
-            UsuarioModel.nome.ilike(busca),
-            UsuarioModel.experiencia.ilike(busca),
-            UsuarioModel.competencias.ilike(busca),
+            UsuarioModel.nome.ilike(busca, escape="\\"),
+            UsuarioModel.experiencia.ilike(busca, escape="\\"),
+            UsuarioModel.competencias.ilike(busca, escape="\\"),
         ))
     if localizacao and localizacao.strip():
-        query = query.filter(UsuarioModel.localizacao.ilike(f"%{localizacao.strip()}%"))
+        query = query.filter(UsuarioModel.localizacao.ilike(f"%{_escape_like(localizacao.strip())}%", escape="\\"))
 
     total = query.count()
     candidatos = query.order_by(UsuarioModel.nome.asc()).offset((pagina - 1) * tamanho).limit(tamanho).all()

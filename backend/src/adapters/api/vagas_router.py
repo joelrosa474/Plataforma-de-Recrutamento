@@ -63,7 +63,8 @@ def recomendar_vaga(vaga: Vaga, competencias: List[str], experiencia: str | None
         score += 10
         motivos.append(f"A sua experiência menciona a área de {vaga.area}.")
 
-    mesma_localizacao = bool(normalizar(localizacao) and normalizar(vaga.localizacao) and normalizar(localizacao) in normalizar(vaga.localizacao))
+    loc_cand, loc_vaga = normalizar(localizacao), normalizar(vaga.localizacao)
+    mesma_localizacao = bool(loc_cand and loc_vaga and (loc_cand in loc_vaga or loc_vaga in loc_cand))
     if normalizar(vaga.modalidade) == "remoto" or mesma_localizacao:
         score += 15
         motivos.append("A modalidade ou localização é compatível com o seu perfil.")
@@ -138,7 +139,7 @@ def buscar_vagas(
         not termo_normalizado or termo_normalizado in f"{vaga.titulo} {vaga.descricao} {' '.join(vaga.requisitos)}".lower()
     ) and all(any(requisito in item.lower() for item in vaga.requisitos) for requisito in requisitos_normalizados)
         and (not localizacao_normalizada or localizacao_normalizada in (vaga.localizacao or "").lower())
-        and (not modalidade_normalizada or modalidade_normalizada == (vaga.modalidade or "").lower())
+        and (not modalidade_normalizada or modalidade_normalizada == (vaga.modalidade or "").strip().lower())
         and (not area_normalizada or area_normalizada in (vaga.area or "").lower())]
     inicio = (pagina - 1) * tamanho
     return {"items": vagas[inicio:inicio + tamanho], "total": len(vagas), "pagina": pagina, "tamanho": tamanho}
@@ -190,6 +191,13 @@ def pausar_vaga(vaga_id: int, current_user = Depends(get_current_empresa), use_c
     vaga = use_case.pausar_vaga(vaga_id, current_user.id)
     if not vaga:
         raise HTTPException(status_code=400, detail="Não foi possível pausar esta vaga")
+    return vaga
+
+@router.put("/{vaga_id}/reabrir", response_model=Vaga)
+def reabrir_vaga(vaga_id: int, current_user = Depends(get_current_empresa), use_case: GerenciarVagasUseCase = Depends(get_vagas_use_case)):
+    vaga = use_case.reabrir_vaga(vaga_id, current_user.id)
+    if not vaga:
+        raise HTTPException(status_code=400, detail="Não foi possível reabrir esta vaga")
     return vaga
 
 @router.delete("/{vaga_id}", status_code=204)

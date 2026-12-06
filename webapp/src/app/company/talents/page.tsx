@@ -7,12 +7,13 @@ import { api, getSession, Talent } from "@/lib/api";
 export default function TalentPoolPage() {
   const [talents, setTalents] = useState<Talent[]>([]);
   const [total, setTotal] = useState(0);
+  const [pagina, setPagina] = useState(1);
   const [term, setTerm] = useState("");
   const [location, setLocation] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
-  async function search(filters: { termo?: string; localizacao?: string } = { termo: term, localizacao: location }) {
+  async function search(filters: { termo?: string; localizacao?: string; pagina?: number } = { termo: term, localizacao: location, pagina }) {
     const session = getSession();
     if (!session) return;
     setLoading(true);
@@ -28,12 +29,15 @@ export default function TalentPoolPage() {
     }
   }
 
-  useEffect(() => { void search({}); }, []);
+  useEffect(() => { void search({ pagina: 1 }); }, []);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void search();
+    setPagina(1);
+    void search({ termo: term, localizacao: location, pagina: 1 });
   }
+
+  const totalPages = Math.max(1, Math.ceil(total / 20));
 
   return (
     <section className="space-y-6">
@@ -67,6 +71,37 @@ export default function TalentPoolPage() {
         ))}
       </div>
       {!loading && talents.length === 0 && !error && <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">Ainda não existem perfis disponíveis com estes filtros.</div>}
+      {!loading && totalPages > 1 && (
+        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
+          <span className="text-slate-600">Página {pagina} de {totalPages}</span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={pagina <= 1}
+              onClick={() => {
+                const next = Math.max(1, pagina - 1);
+                setPagina(next);
+                void search({ termo: term, localizacao: location, pagina: next });
+              }}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              disabled={pagina >= totalPages}
+              onClick={() => {
+                const next = Math.min(totalPages, pagina + 1);
+                setPagina(next);
+                void search({ termo: term, localizacao: location, pagina: next });
+              }}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            >
+              Seguinte
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

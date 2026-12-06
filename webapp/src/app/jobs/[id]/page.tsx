@@ -138,28 +138,36 @@ export default function JobDetailsPage() {
               <Sparkles className="h-5 w-5 text-sky-600" />
               <h2 className="text-xl font-bold text-slate-950">Submeter Candidatura</h2>
             </div>
-            <p className="text-sm text-slate-600">
-              Envie o seu currículo em formato PDF. O sistema irá realizar a triagem inteligente da sua compatibilidade com os requisitos descritos.
-            </p>
+            {job.status !== "Aberta" ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800">
+                Esta vaga encontra-se atualmente <strong>{job.status}</strong> e não está a aceitar novas candidaturas.
+              </div>
+            ) : (
+              <>
+                <p className="text-sm text-slate-600">
+                  Envie o seu currículo em formato PDF. O sistema irá realizar a triagem inteligente da sua compatibilidade com os requisitos descritos.
+                </p>
 
-            <label className="block text-sm font-medium text-slate-700">
-              Currículo em PDF *
-              <input
-                type="file"
-                accept="application/pdf,.pdf"
-                onChange={(e: ChangeEvent<HTMLInputElement>) => setResume(e.target.files?.[0] ?? null)}
-                className="mt-2 block w-full text-sm text-slate-600 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100 cursor-pointer"
-              />
-            </label>
+                <label className="block text-sm font-medium text-slate-700">
+                  Currículo em PDF *
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => setResume(e.target.files?.[0] ?? null)}
+                    className="mt-2 block w-full text-sm text-slate-600 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-sky-50 file:text-sky-700 hover:file:bg-sky-100 cursor-pointer"
+                  />
+                </label>
 
-            <button
-              type="button"
-              onClick={apply}
-              disabled={sending || !resume}
-              className="inline-flex items-center justify-center rounded-xl bg-sky-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-50"
-            >
-              Confirmar e Enviar Candidatura
-            </button>
+                <button
+                  type="button"
+                  onClick={apply}
+                  disabled={sending || !resume}
+                  className="inline-flex items-center justify-center rounded-xl bg-sky-600 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-50"
+                >
+                  Confirmar e Enviar Candidatura
+                </button>
+              </>
+            )}
 
             {error && (
               <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-sm font-medium text-red-700">

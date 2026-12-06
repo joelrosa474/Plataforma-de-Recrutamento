@@ -17,6 +17,7 @@ export default function CandidateApplicationsPage() {
   const [jobs, setJobs] = useState<ApiJob[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "signed-out" | "error">("loading");
   const [error, setError] = useState("");
+  const [downloadError, setDownloadError] = useState("");
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -41,6 +42,7 @@ export default function CandidateApplicationsPage() {
     const session = getSession();
     if (!session) return;
     setDownloadingId(app.id);
+    setDownloadError("");
     try {
       const blob = await api.downloadResume(app.id, session.token);
       const url = window.URL.createObjectURL(blob);
@@ -52,7 +54,7 @@ export default function CandidateApplicationsPage() {
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível descarregar o currículo.");
+      setDownloadError(e instanceof Error ? e.message : "Não foi possível descarregar o currículo.");
     } finally {
       setDownloadingId(null);
     }
@@ -98,6 +100,12 @@ export default function CandidateApplicationsPage() {
         <p className="mt-1 text-sm sm:text-base text-slate-600">Acompanhe a evolução do seu perfil em cada vaga submetida.</p>
       </div>
 
+      {downloadError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">
+          {downloadError}
+        </div>
+      )}
+
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         {applications.length === 0 ? (
           <div className="p-8 sm:p-12 text-center">
@@ -115,6 +123,9 @@ export default function CandidateApplicationsPage() {
           <div className="divide-y divide-slate-100">
             {applications.map((app) => {
               const job = jobs.find((j) => j.id === app.vaga_id);
+              const jobTitle = app.vaga_titulo ?? job?.titulo ?? `Vaga #${app.vaga_id}`;
+              const jobLocalizacao = app.vaga_localizacao ?? job?.localizacao;
+              const jobModalidade = app.vaga_modalidade ?? job?.modalidade;
               const score = app.match_score;
 
               return (
@@ -123,11 +134,11 @@ export default function CandidateApplicationsPage() {
                   className="flex flex-col gap-4 p-4 sm:p-6 sm:flex-row sm:items-center sm:justify-between hover:bg-slate-50/50 transition"
                 >
                   <div className="space-y-1">
-                    <h2 className="text-lg font-bold text-slate-950">{job?.titulo ?? `Vaga #${app.vaga_id}`}</h2>
+                    <h2 className="text-lg font-bold text-slate-950">{jobTitle}</h2>
                     <p className="text-xs text-slate-500">
                       Submetida em {new Date(app.data_aplicacao).toLocaleDateString("pt-AO")}
-                      {job?.localizacao && ` · ${job.localizacao}`}
-                      {job?.modalidade && ` · ${job.modalidade}`}
+                      {jobLocalizacao && ` · ${jobLocalizacao}`}
+                      {jobModalidade && ` · ${jobModalidade}`}
                     </p>
                     {app.entrevista_data && (
                       <div className="mt-3 rounded-lg border border-sky-100 bg-sky-50 p-3 text-xs text-sky-950">

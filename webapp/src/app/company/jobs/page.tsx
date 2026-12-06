@@ -66,14 +66,18 @@ export default function CompanyJobsPage() {
     }
   }
 
-  async function action(id: number, type: "pause" | "close" | "delete") {
+  async function action(id: number, type: "pause" | "reopen" | "close" | "delete") {
     const session = getSession();
     if (!session) return;
     if (type === "delete" && !window.confirm("Eliminar esta vaga? Esta ação não pode ser desfeita.")) return;
     try {
       if (type === "pause") await api.pauseJob(id, session.token);
+      if (type === "reopen") await api.reopenJob(id, session.token);
       if (type === "close") await api.closeJob(id, session.token);
-      if (type === "delete") await api.deleteJob(id, session.token);
+      if (type === "delete") {
+        await api.deleteJob(id, session.token);
+        if (editing?.id === id) setEditing(null);
+      }
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível concluir a ação.");
@@ -264,6 +268,15 @@ export default function CompanyJobsPage() {
                       className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100 transition"
                     >
                       Pausar
+                    </button>
+                  )}
+                  {(job.status === "Pausada" || job.status === "Fechada") && (
+                    <button
+                      type="button"
+                      onClick={() => action(job.id, "reopen")}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition"
+                    >
+                      Reabrir
                     </button>
                   )}
                   {job.status !== "Fechada" && (

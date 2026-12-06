@@ -1,8 +1,9 @@
 from typing import Optional
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from src.application.ports.usuario_repository import UsuarioRepository
 from src.domain.entities.usuario import Usuario
-from src.infrastructure.database.models import UsuarioModel
+from src.infrastructure.database.models import UsuarioModel, NotificacaoModel
 
 class UsuarioRepositorySQLAlchemy(UsuarioRepository):
     def __init__(self, db: Session):
@@ -25,7 +26,11 @@ class UsuarioRepositorySQLAlchemy(UsuarioRepository):
             db_usuario = UsuarioModel(nome=usuario.nome, email=usuario.email, senha_hash=usuario.senha_hash, tipo_perfil=usuario.tipo_perfil, localizacao=usuario.localizacao, experiencia=usuario.experiencia, linkedin_url=usuario.linkedin_url, github_url=usuario.github_url, perfil_publico_talentos=1 if usuario.perfil_publico_talentos else 0)
             db_usuario.set_competencias_list(usuario.competencias)
             self.db.add(db_usuario)
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ValueError("Email já cadastrado.") from exc
         self.db.refresh(db_usuario)
         
         return self._to_entity(db_usuario)
@@ -46,6 +51,7 @@ class UsuarioRepositorySQLAlchemy(UsuarioRepository):
         usuario = self.db.query(UsuarioModel).filter(UsuarioModel.id == usuario_id).first()
         if not usuario:
             return False
+        self.db.query(NotificacaoModel).filter(NotificacaoModel.usuario_id == usuario_id).delete(synchronize_session=False)
         self.db.delete(usuario)
         self.db.commit()
         return True

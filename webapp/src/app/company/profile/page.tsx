@@ -6,13 +6,21 @@ import { api, getSession, saveSession, SessionUser } from "@/lib/api";
 
 export default function CompanyProfilePage() {
   const [company, setCompany] = useState<SessionUser | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const session = getSession();
-    if (session) api.myProfile(session.token).then(setCompany).catch((e: Error) => setError(e.message));
+    if (!session) {
+      setLoadingProfile(false);
+      return;
+    }
+    api.myProfile(session.token)
+      .then(setCompany)
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoadingProfile(false));
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -74,7 +82,12 @@ export default function CompanyProfilePage() {
           </div>
         )}
 
-        <form key={company?.id} onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2">
+        {loadingProfile ? (
+          <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">
+            A carregar os dados da empresa…
+          </div>
+        ) : !company ? null : (
+        <form onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2">
           <label className="block text-xs sm:text-sm font-semibold text-slate-800">
             Nome da Empresa *
             <input
@@ -147,6 +160,7 @@ export default function CompanyProfilePage() {
             </button>
           </div>
         </form>
+        )}
       </section>
     </div>
   );

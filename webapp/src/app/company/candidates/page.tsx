@@ -4,7 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import { FileDown, Sparkles, MapPin, Mail, Calendar, CalendarDays, FileText, CheckCircle, Clock, ChevronDown, ChevronUp, CircleAlert, Lightbulb, ClipboardList } from "lucide-react";
 import { api, ApiApplication, ApiJob, getSession, SessionUser } from "@/lib/api";
 
-const phases = ["Triagem", "Entrevista", "Contratado", "Reprovado"] as const;
+const ALLOWED_PHASE_OPTIONS: Record<ApiApplication["fase_atual"], ApiApplication["fase_atual"][]> = {
+  Triagem: ["Triagem", "Entrevista", "Reprovado"],
+  Entrevista: ["Entrevista", "Contratado", "Reprovado"],
+  Contratado: ["Contratado"],
+  Reprovado: ["Reprovado"],
+};
+
+function toLocalDatetimeInput(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 export default function CompanyCandidatesPage() {
   const [jobs, setJobs] = useState<ApiJob[]>([]);
@@ -33,11 +46,23 @@ export default function CompanyCandidatesPage() {
   useEffect(() => {
     const session = getSession();
     if (!session || !jobId) return;
+    let active = true;
     setLoadingApps(true);
+    setApps([]);
+    setError("");
     api.applicationsByJob(Number(jobId), session.token)
-      .then(setApps)
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoadingApps(false));
+      .then((items) => {
+        if (active) setApps(items);
+      })
+      .catch((e: Error) => {
+        if (active) setError(e.message);
+      })
+      .finally(() => {
+        if (active) setLoadingApps(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [jobId]);
 
   // Fallback caso a API não traga os dados embutidos
@@ -56,7 +81,8 @@ export default function CompanyCandidatesPage() {
 
   async function changePhase(app: ApiApplication, phase: ApiApplication["fase_atual"]) {
     const session = getSession();
-    if (!session) return;
+    if (!session || phase === app.fase_atual) return;
+    setError("");
     try {
       const updated = await api.updateApplicationPhase(app.id, phase, session.token);
       setApps((items) => items.map((item) => (item.id === updated.id ? { ...item, fase_atual: updated.fase_atual } : item)));
@@ -69,6 +95,7 @@ export default function CompanyCandidatesPage() {
     const session = getSession();
     if (!session) return;
     setDownloadingId(app.id);
+    setError("");
     try {
       const blob = await api.downloadResume(app.id, session.token);
       const url = window.URL.createObjectURL(blob);
@@ -105,8 +132,9 @@ export default function CompanyCandidatesPage() {
   }
 
   async function saveGuide(app: ApiApplication) {
-    const session = getSession(); if (!session || !app.roteiro_entrevista) return;
+    const session = getSession(); if (!session || !app.roteiro_entrevista || app.roteiro_entrevista.length === 0) return;
     setSavingGuide(true);
+    setError("");
     try { const updated = await api.saveInterviewGuide(app.id, app.roteiro_entrevista, session.token); setApps((items) => items.map((item) => item.id === app.id ? { ...item, ...updated } : item)); }
     catch (e) { setError(e instanceof Error ? e.message : "Não foi possível guardar a avaliação."); }
     finally { setSavingGuide(false); }
@@ -244,9 +272,9 @@ export default function CompanyCandidatesPage() {
 
                     <div className="flex flex-wrap items-center gap-3">
                       {app.fase_atual !== "Contratado" && app.fase_atual !== "Reprovado" && (
-                        <button type="button" onClick={() => { setSchedulingId(schedulingId === app.id ? null : app.id); setInterviewAt(app.entrevista_data ? new Date(app.entrevista_data).toISOString().slice(0, 16) : ""); setInterviewLink(app.entrevista_link ?? ""); setInterviewNotes(app.entrevista_notas ?? ""); }} className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100"><CalendarDays className="h-3.5 w-3.5" />{app.entrevista_data ? "Reagendar entrevista" : "Agendar entrevista"}</button>
+                        <button type="button" onClick={() => { setSchedulingId(schedulingId === app.id ? null : app.id); setInterviewAt(toLocalDatetimeInput(app.entrevista_data)); setInterviewLink(app.entrevista_link ?? ""); setInterviewNotes(app.entrevista_notas ?? ""); }} className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-xs font-semibold text-sky-700 hover:bg-sky-100"><CalendarDays className="h-3.5 w-3.5" />{app.entrevista_data ? "Reagendar entrevista" : "Agendar entrevista"}</button>
                       )}
-                      <button type="button" onClick={() => app.roteiro_entrevista ? setGuideId(guideId === app.id ? null : app.id) : void generateGuide(app)} disabled={generatingGuide === app.id} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"><ClipboardList className="h-3.5 w-3.5" />{generatingGuide === app.id ? "A gerar…" : app.roteiro_entrevista ? "Roteiro de entrevista" : "Gerar roteiro IA"}</button>
+                      <button type="button" onClick={() => (app.roteiro_entrevista && app.roteiro_entrevista.length > 0) ? setGuideId(guideId === app.id ? null : app.id) : void generateGuide(app)} disabled={generatingGuide === app.id} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"><ClipboardList className="h-3.5 w-3.5" />{generatingGuide === app.id ? "A gerar…" : (app.roteiro_entrevista && app.roteiro_entrevista.length > 0) ? "Roteiro de entrevista" : "Gerar roteiro IA"}</button>
                       {app.feedback_ia && (
                         <button
                           type="button"
@@ -276,11 +304,12 @@ export default function CompanyCandidatesPage() {
                         <span className="text-xs font-medium text-slate-500">Fase:</span>
                         <select
                           value={app.fase_atual}
+                          disabled={app.fase_atual === "Contratado" || app.fase_atual === "Reprovado"}
                           onChange={(e) => changePhase(app, e.target.value as ApiApplication["fase_atual"])}
-                          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-sm outline-none focus:border-sky-500"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-sm outline-none focus:border-sky-500 disabled:bg-slate-100 disabled:text-slate-500"
                         >
-                          {phases.map((phase) => (
-                            <option key={phase}>{phase}</option>
+                          {ALLOWED_PHASE_OPTIONS[app.fase_atual].map((phase) => (
+                            <option key={phase} value={phase}>{phase}</option>
                           ))}
                         </select>
                       </div>

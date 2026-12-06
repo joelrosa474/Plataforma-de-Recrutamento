@@ -2,7 +2,7 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 from src.application.ports.vaga_repository import VagaRepository
 from src.domain.entities.vaga import Vaga
-from src.infrastructure.database.models import VagaModel
+from src.infrastructure.database.models import VagaModel, CandidaturaModel
 
 class VagaRepositorySQLAlchemy(VagaRepository):
     def __init__(self, db: Session):
@@ -25,15 +25,16 @@ class VagaRepositorySQLAlchemy(VagaRepository):
         else:
             # Atualizar vaga existente
             db_vaga = self.db.query(VagaModel).filter(VagaModel.id == vaga.id).first()
-            if db_vaga:
-                db_vaga.empresa_id = vaga.empresa_id
-                db_vaga.titulo = vaga.titulo
-                db_vaga.descricao = vaga.descricao
-                db_vaga.set_requisitos_list(vaga.requisitos)
-                db_vaga.status = vaga.status
-                db_vaga.localizacao = vaga.localizacao
-                db_vaga.modalidade = vaga.modalidade
-                db_vaga.area = vaga.area
+            if not db_vaga:
+                raise ValueError("Vaga não encontrada.")
+            db_vaga.empresa_id = vaga.empresa_id
+            db_vaga.titulo = vaga.titulo
+            db_vaga.descricao = vaga.descricao
+            db_vaga.set_requisitos_list(vaga.requisitos)
+            db_vaga.status = vaga.status
+            db_vaga.localizacao = vaga.localizacao
+            db_vaga.modalidade = vaga.modalidade
+            db_vaga.area = vaga.area
 
         self.db.commit()
         self.db.refresh(db_vaga)
@@ -56,6 +57,7 @@ class VagaRepositorySQLAlchemy(VagaRepository):
         vaga = self.db.query(VagaModel).filter(VagaModel.id == vaga_id).first()
         if not vaga:
             return False
+        self.db.query(CandidaturaModel).filter(CandidaturaModel.vaga_id == vaga_id).delete(synchronize_session=False)
         self.db.delete(vaga)
         self.db.commit()
         return True

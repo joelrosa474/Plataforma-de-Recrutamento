@@ -43,6 +43,18 @@ function AuthPageContent() {
     }
   }, [searchParams]);
 
+  function resolveRedirectTarget(tipoPerfil: string): string {
+    const rawNext = searchParams.get("next");
+    if (rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")) {
+      return rawNext;
+    }
+    return tipoPerfil === "Administrador"
+      ? "/admin/dashboard"
+      : tipoPerfil === "Empresa"
+      ? "/company/dashboard"
+      : "/candidate/dashboard";
+  }
+
   function validatePassword(senha: string): string {
     const bytes = new TextEncoder().encode(senha).length;
     if (bytes > 72) {
@@ -131,14 +143,7 @@ function AuthPageContent() {
       saveSession(tokenData.access_token, user);
       setLoadingMessage("Sessão iniciada!");
       setLoadingSubmessage("A carregar o seu painel de controlo…");
-      const targetUrl =
-        searchParams.get("next") ??
-        (user.tipo_perfil === "Administrador"
-          ? "/admin/dashboard"
-          : user.tipo_perfil === "Empresa"
-          ? "/company/dashboard"
-          : "/candidate/dashboard");
-      router.push(targetUrl);
+      router.push(resolveRedirectTarget(user.tipo_perfil));
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ocorreu um erro inesperado.");
@@ -162,10 +167,10 @@ function AuthPageContent() {
       const tokenData = await api.login(loginEmail, loginPassword);
       const user: SessionUser = tokenData.usuario;
       saveSession(tokenData.access_token, user);
-      const targetUrl = user.tipo_perfil === "Empresa" ? "/company/dashboard" : "/candidate/dashboard";
-      router.push(targetUrl);
+      router.push(resolveRedirectTarget(user.tipo_perfil));
       router.refresh();
-    } catch {
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Conta criada, mas não foi possível iniciar sessão automaticamente.");
       setMode("login");
       setLoading(false);
     }
@@ -217,7 +222,11 @@ function AuthPageContent() {
               {debugLink && (
                 <div className="mt-2 pt-2 border-t border-emerald-200">
                   <span className="text-xs text-emerald-600 block mb-1">Ambiente Local (Atalho):</span>
-                  <Link href={debugLink} className="font-semibold underline text-emerald-800 text-xs hover:text-emerald-950">
+                  <Link
+                    href={debugLink}
+                    onClick={() => { setSuccessMessage(""); setDebugLink(""); }}
+                    className="font-semibold underline text-emerald-800 text-xs hover:text-emerald-950"
+                  >
                     Clique aqui para preencher o formulário de redefinição automaticamente
                   </Link>
                 </div>

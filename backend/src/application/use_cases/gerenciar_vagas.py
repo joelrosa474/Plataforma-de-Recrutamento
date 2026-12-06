@@ -11,8 +11,7 @@ class GerenciarVagasUseCase:
         return self.repository.salvar(nova_vaga)
 
     def listar_vagas_abertas(self) -> List[Vaga]:
-        vagas = self.repository.listar_todas()
-        return [vaga for vaga in vagas if vaga.status == "Aberta"]
+        return self.repository.listar_abertas()
 
     def buscar_vaga(self, vaga_id: int) -> Optional[Vaga]:
         return self.repository.buscar_por_id(vaga_id)
@@ -31,6 +30,13 @@ class GerenciarVagasUseCase:
         vaga = self.repository.buscar_por_id(vaga_id)
         if vaga and vaga.empresa_id == empresa_id and vaga.status == "Aberta":
             vaga.pausar_vaga()
+            return self.repository.salvar(vaga)
+        return None
+
+    def reabrir_vaga(self, vaga_id: int, empresa_id: int) -> Optional[Vaga]:
+        vaga = self.repository.buscar_por_id(vaga_id)
+        if vaga and vaga.empresa_id == empresa_id and vaga.status in {"Pausada", "Fechada"}:
+            vaga.reabrir_vaga()
             return self.repository.salvar(vaga)
         return None
 

@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 from typing import Any, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 
 VALID_FASES = {"Triagem", "Entrevista", "Contratado", "Reprovado"}
 VALID_TRANSICOES = {
@@ -23,7 +23,7 @@ class Candidatura(BaseModel):
     entrevista_link: Optional[str] = None
     entrevista_notas: Optional[str] = None
     roteiro_entrevista: Optional[list[dict[str, Any]]] = None
-    data_aplicacao: datetime = Field(default_factory=datetime.now)
+    data_aplicacao: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     def avancar_fase(self, nova_fase: str):
         if nova_fase not in VALID_FASES:

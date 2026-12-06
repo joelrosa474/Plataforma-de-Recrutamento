@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { Briefcase, FileText, User, LogOut, Menu, X } from "lucide-react";
-import { getSession, SessionUser } from "@/lib/api";
+import { api, getSession, SessionUser } from "@/lib/api";
 import { NotificationsPanel } from "@/components/notifications/NotificationsPanel";
 import logoSalu from "@/fotos/Salú (2).png";
 
@@ -16,10 +16,13 @@ export function CandidateHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    const session = getSession();
-    if (session) {
-      setUser(session.user);
-    }
+    const syncUser = () => {
+      const session = getSession();
+      setUser(session?.user ?? null);
+    };
+    syncUser();
+    window.addEventListener("rh-session-updated", syncUser);
+    return () => window.removeEventListener("rh-session-updated", syncUser);
   }, []);
 
   // Fecha o menu móvel ao trocar de rota
@@ -27,8 +30,12 @@ export function CandidateHeader() {
     setMobileMenuOpen(false);
   }, [pathname]);
 
-  function handleLogout() {
-    window.localStorage.removeItem("rh-session");
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } catch {
+      // Ignora erro de rede ao limpar sessão local
+    }
     setMobileMenuOpen(false);
     router.push("/");
   }
