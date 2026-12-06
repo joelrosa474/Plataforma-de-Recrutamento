@@ -65,16 +65,15 @@ def re_triar_candidatura(db, candidatura: CandidaturaModel, vaga: VagaModel, dry
         curriculo_texto=texto,
         vaga_descricao=vaga.descricao or "",
         vaga_requisitos=vaga.get_requisitos_list(),
+        vaga_titulo=vaga.titulo or "",
     )
 
-    # Determinar nova fase
+    # Determinar nova fase (mantém na fase atual; a decisão de avançar é do recrutador)
     fase_anterior = candidatura.fase_atual
     if fase_anterior in ("Contratado", "Reprovado"):
         return {"status": "IGNORADA", "motivo": f"Fase final '{fase_anterior}' — não alterada"}
 
     nova_fase = fase_anterior
-    if score >= 85.0 and fase_anterior == "Triagem":
-        nova_fase = "Entrevista"
 
     if dry_run:
         return {

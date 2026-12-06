@@ -59,6 +59,30 @@ class TestGeminiFailover(unittest.TestCase):
         primeira_chamada_modelo = adapter.client.models.generate_content.call_args_list[0][1]["model"]
         self.assertEqual(primeira_chamada_modelo, "gemini-3.8-flash")
 
+    def test_avaliar_candidatura_nao_multiplica_score_baixo_por_dez_e_inclui_titulo(self):
+        adapter = GeminiScreenerAdapter()
+        for nota_esperada in (10.0, 8.5, 0.0):
+            mock_response = MagicMock()
+            mock_response.text = (
+                f'{{"score": {nota_esperada}, "justificativa": "Area distinta da vaga.", '
+                f'"competencias_alinhadas": [], "requisitos_em_falta": ["Contabilidade"], '
+                f'"evidencias_experiencia": [], "recomendacao": "Nao recomendado avancar."}}'
+            )
+            adapter.client.models.generate_content = MagicMock(return_value=mock_response)
+
+            score, justificativa, analise = adapter.avaliar_candidatura(
+                curriculo_texto="Supervisor de campo com experiencia em operacoes logisticas.",
+                vaga_descricao="Lancamentos contabeis e fecho fiscal.",
+                vaga_requisitos=["Contabilidade", "Fiscalidade"],
+                vaga_titulo="Contabilista",
+            )
+
+            self.assertEqual(score, nota_esperada)
+            self.assertEqual(justificativa, "Area distinta da vaga.")
+            self.assertEqual(analise["recomendacao"], "Nao recomendado avancar.")
+            prompt_enviado = adapter.client.models.generate_content.call_args[1]["contents"]
+            self.assertIn("Titulo da vaga: Contabilista", prompt_enviado)
+
 
 if __name__ == "__main__":
     unittest.main()

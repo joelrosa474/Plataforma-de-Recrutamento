@@ -149,35 +149,16 @@ def executar_triagem_ia_background(candidatura_id: int, curriculo_texto: str, va
             db.commit()
             if vaga:
                 score_msg = f"{candidatura.match_score:.0f}%" if candidatura.match_score is not None else "N/A"
+                recomendacao = ""
+                if isinstance(candidatura.analise_match_ia, dict) and candidatura.analise_match_ia.get("recomendacao"):
+                    recomendacao = f" Sugestão: {candidatura.analise_match_ia['recomendacao']}"
                 criar_notificacao(
                     db,
                     vaga.empresa_id,
                     "Triagem de IA Concluída",
-                    f"A IA concluiu a análise de uma candidatura para a vaga '{vaga.titulo}'. Match: {score_msg} (Fase atual: {candidatura.fase_atual})."
+                    f"A IA concluiu a análise de uma candidatura para a vaga '{vaga.titulo}'. Match: {score_msg} (Fase atual: {candidatura.fase_atual}).{recomendacao}"
                 )
                 db.commit()
-
-            if candidatura.fase_atual == "Entrevista":
-                criar_notificacao(
-                    db,
-                    candidato_id,
-                    "Parabéns! Sua candidatura avançou",
-                    "Seu currículo obteve alta aderência aos requisitos e você foi selecionado para a fase de Entrevista!"
-                )
-                db.commit()
-
-                if candidato and candidato.email and vaga:
-                    try:
-                        email_service.enviar_notificacao_candidatura(
-                            candidato.email,
-                            candidato.nome or "Candidato",
-                            vaga.titulo,
-                            "Entrevista",
-                            nome_empresa=nome_empresa
-                        )
-                        logger.info(f"E-mail de avanço para Entrevista (IA) enviado para {candidato.email} (Empresa: {nome_empresa})")
-                    except Exception as err:
-                        logger.error(f"Erro ao enviar e-mail de triagem IA para {candidato.email}: {err}")
     except Exception as e:
         logger.error(f"Falha na execução em background da triagem de IA para candidatura {candidatura_id}: {e}")
         db.rollback()

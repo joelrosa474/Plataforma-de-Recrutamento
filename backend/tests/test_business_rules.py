@@ -70,7 +70,7 @@ class TestBusinessRules(unittest.TestCase):
         self.assertEqual(cand.curriculo_path, "/tmp/cv15.pdf")
         self.assertEqual(cand.curriculo_nome, "meu_curriculo.pdf")
         self.assertEqual(cand.match_score, 90.0)
-        self.assertEqual(cand.fase_atual, "Entrevista")
+        self.assertEqual(cand.fase_atual, "Triagem")
 
     def test_aplicar_para_vaga_sem_ia_imediata_e_depois_processa_background(self):
         vaga_repo = VagaRepositoryMemory()
@@ -93,7 +93,7 @@ class TestBusinessRules(unittest.TestCase):
         atualizada = use_case.processar_triagem_ia(cand.id, "Experiência com React e TypeScript")
         self.assertIsNotNone(atualizada)
         self.assertEqual(atualizada.match_score, 90.0)
-        self.assertEqual(atualizada.fase_atual, "Entrevista")
+        self.assertEqual(atualizada.fase_atual, "Triagem")
 
     def test_triagem_ia_guarda_explicacao_estruturada(self):
         vaga_repo = VagaRepositoryMemory()
@@ -107,6 +107,32 @@ class TestBusinessRules(unittest.TestCase):
         self.assertEqual(candidatura.analise_match_ia["competencias_alinhadas"], ["Python", "SQL"])
         self.assertEqual(candidatura.analise_match_ia["requisitos_em_falta"], ["Docker"])
         self.assertEqual(candidatura.fase_atual, "Triagem")
+
+    def test_triagem_ia_passa_titulo_vaga_e_mantem_decisao_com_recrutador(self):
+        chamadas = []
+
+        class SpyAIScreener:
+            def avaliar_candidatura(self, curriculo_texto: str, vaga_descricao: str, vaga_requisitos: list[str], vaga_titulo: str = ""):
+                chamadas.append({"vaga_titulo": vaga_titulo, "vaga_descricao": vaga_descricao})
+                return 95.0, "Forte aderência técnica.", {
+                    "competencias_alinhadas": ["Contabilidade"],
+                    "requisitos_em_falta": [],
+                    "evidencias_experiencia": ["5 anos como contabilista"],
+                    "recomendacao": "Recomenda-se convidar para entrevista.",
+                }
+
+        vaga_repo = VagaRepositoryMemory()
+        candidatura_repo = CandidaturaRepositoryMemory()
+        vaga_salva = vaga_repo.salvar(Vaga(empresa_id=10, titulo="Contabilista", descricao="Gestão fiscal", requisitos=["Contabilidade"], status="Aberta"))
+        use_case = RealizarCandidaturaUseCase(candidatura_repo, vaga_repo, SpyAIScreener())
+
+        candidatura = use_case.aplicar_para_vaga(vaga_salva.id, 33, "Experiência em contabilidade geral")
+
+        self.assertEqual(len(chamadas), 1)
+        self.assertEqual(chamadas[0]["vaga_titulo"], "Contabilista")
+        self.assertEqual(candidatura.match_score, 95.0)
+        self.assertEqual(candidatura.fase_atual, "Triagem")
+        self.assertEqual(candidatura.analise_match_ia["recomendacao"], "Recomenda-se convidar para entrevista.")
 
 
 if __name__ == "__main__":

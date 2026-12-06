@@ -18,12 +18,12 @@ class HabilidadesSchema(BaseModel):
 
 
 class MatchScoreSchema(BaseModel):
-    score: float = Field(description="Pontuacao de 0.0 a 100.0 indicando o fit do candidato com a vaga.")
+    score: float = Field(description="Pontuacao percentual estritamente na escala de 0.0 a 100.0 (ex: 15.0 para 15%, 85.0 para 85%; NAO usar escala 0-10) indicando o fit real do candidato com a vaga.")
     justificativa: str = Field(description="Breve explicacao do porque desta nota.")
     competencias_alinhadas: list[str] = Field(description="Ate cinco competencias ou evidencias do curriculo que atendem a vaga.")
     requisitos_em_falta: list[str] = Field(description="Ate cinco requisitos que nao foram encontrados claramente no curriculo.")
     evidencias_experiencia: list[str] = Field(description="Ate tres experiencias, projetos ou formacoes do curriculo relevantes para a vaga.")
-    recomendacao: str = Field(description="Recomendacao concisa e neutra para o recrutador sobre o proximo passo.")
+    recomendacao: str = Field(description="Sugestao concisa e neutra para o recrutador decidir o proximo passo (ex: convidar para entrevista, manter em reserva ou nao avancar).")
 
 
 class PerguntaEntrevistaSchema(BaseModel):
@@ -281,27 +281,37 @@ Responda apenas com o JSON solicitado."""
 
     # ── Avaliação de candidatura ──────────────────────────────────────────────
 
-    def avaliar_candidatura(self, curriculo_texto: str, vaga_descricao: str, vaga_requisitos: list[str]) -> tuple[float, str, dict]:
+    def avaliar_candidatura(self, curriculo_texto: str, vaga_descricao: str, vaga_requisitos: list[str], vaga_titulo: str = "") -> tuple[float, str, dict]:
         if not self.client:
             return 50.0, "Analise automatica desativada (chave de IA nao configurada).", self._analise_padrao()
 
-        prompt = f"""Atue como um recrutador tecnico experiente e analitico.
-Avalie a aderencia do candidato a vaga de emprego especificada.
+        titulo_texto = vaga_titulo.strip() if vaga_titulo and vaga_titulo.strip() else "Nao informado"
+        requisitos_texto = ", ".join(vaga_requisitos) if vaga_requisitos else "Nao especificados"
+
+        prompt = f"""Atue como um assistente analitico de triagem curricular para apoiar um recrutador humano.
+Avalie com rigor tecnico a aderencia do curriculo do candidato a vaga especificada e forneca uma sugestao objetiva ao recrutador (voce NAO aprova nem reprova candidatos automaticamente).
 
 DADOS DA VAGA:
+Titulo da vaga: {titulo_texto}
 Descricao: {vaga_descricao}
-Requisitos: {', '.join(vaga_requisitos)}
+Requisitos: {requisitos_texto}
 
 CURRICULO DO CANDIDATO:
 {curriculo_texto}
 
-Avalie o quao bem o curriculo atende aos requisitos e a descricao da vaga. Retorne:
-- "score": nota de 0.0 a 100.0.
-- "justificativa": analise concisa e profissional destacando pontos fortes e lacunas tecnicas.
-- "competencias_alinhadas": lista com ate 5 competencias comprovadas no curriculo e relevantes para a vaga.
+CRITERIOS RIGOROSOS DE PONTUACAO (escala percentual de 0.0 a 100.0 — NUNCA use escala de 0 a 10):
+- 0.0 a 25.0: Area profissional ou funcao sem compatibilidade com a vaga (ex.: candidato de area totalmente distinta sem formacao/experiencia principal exigida). Competencias genericas ou transversais isoladas NAO justificam nota alta.
+- 26.0 a 55.0: Aderencia parcial ou apenas competencias basicas/transferiveis, faltando requisitos tecnicos essenciais da funcao.
+- 56.0 a 79.0: Boa base na area, mas com lacunas relevantes em parte dos requisitos ou senioridade.
+- 80.0 a 100.0: Forte alinhamento comprovado com a funcao principal, experiencia e maioria dos requisitos tecnicos da vaga.
+
+Retorne apenas o JSON solicitado:
+- "score": numero decimal estritamente entre 0.0 e 100.0 (ex.: 12.0 significa 12%, 85.0 significa 85%).
+- "justificativa": analise concisa e imparcial destacando pontos fortes, incompatibilidades de area (se houver) e lacunas tecnicas.
+- "competencias_alinhadas": lista com ate 5 competencias comprovadas no curriculo e relevantes para esta vaga especifica.
 - "requisitos_em_falta": lista com ate 5 requisitos da vaga sem evidencia clara no curriculo.
-- "evidencias_experiencia": lista com ate 3 evidencias objetivas (experiencia, projeto ou formacao) relevantes.
-- "recomendacao": proximo passo objetivo para o recrutador. A decisao final e humana."""
+- "evidencias_experiencia": lista com ate 3 evidencias objetivas (experiencia, projeto ou formacao) relevantes para a vaga.
+- "recomendacao": sugestao clara para o recrutador sobre o que fazer (ex.: nao avancar por falta de aderencia a area, manter para avaliacao, ou convidar para entrevista). A decisao final e sempre humana."""
 
         try:
             result = self._generate_content_with_fallback(
@@ -310,11 +320,7 @@ Avalie o quao bem o curriculo atende aos requisitos e a descricao da vaga. Retor
                 temperature=0.2,
             )
             raw_score = float(result.get("score", 50.0))
-            if 0 < raw_score <= 10.0:
-                score = raw_score * 10.0
-            else:
-                score = raw_score
-            score = max(0.0, min(100.0, score))
+            score = max(0.0, min(100.0, raw_score))
 
             justificativa = str(result.get("justificativa") or "Avaliacao concluida pela IA.")
             analise = {
@@ -329,8 +335,8 @@ Avalie o quao bem o curriculo atende aos requisitos e a descricao da vaga. Retor
             logger.error(f"[Gemini] Falha definitiva na avaliacao: {exc}")
             return 50.0, "Nao foi possivel gerar a justificativa detalhada devido a uma instabilidade temporaria na API.", self._analise_padrao()
 
-    def calcular_match_score(self, curriculo_texto: str, vaga_descricao: str, vaga_requisitos: list[str]) -> float:
-        score, _, _ = self.avaliar_candidatura(curriculo_texto, vaga_descricao, vaga_requisitos)
+    def calcular_match_score(self, curriculo_texto: str, vaga_descricao: str, vaga_requisitos: list[str], vaga_titulo: str = "") -> float:
+        score, _, _ = self.avaliar_candidatura(curriculo_texto, vaga_descricao, vaga_requisitos, vaga_titulo=vaga_titulo)
         return score
 
     # ── Roteiro de entrevista ─────────────────────────────────────────────────

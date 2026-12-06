@@ -1,3 +1,4 @@
+import inspect
 import logging
 from src.domain.entities.candidatura import Candidatura
 from src.application.ports.candidatura_repository import CandidaturaRepository
@@ -16,22 +17,31 @@ class RealizarCandidaturaUseCase:
         self.vaga_repo = vaga_repo
         self.ai_screener = ai_screener
 
+    @staticmethod
+    def _build_screener_kwargs(fn, curriculo_texto: str, vaga) -> dict:
+        kwargs = {
+            "curriculo_texto": curriculo_texto,
+            "vaga_descricao": vaga.descricao,
+            "vaga_requisitos": vaga.requisitos,
+        }
+        try:
+            params = inspect.signature(fn).parameters
+            if "vaga_titulo" in params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+                kwargs["vaga_titulo"] = vaga.titulo
+        except (TypeError, ValueError):
+            pass
+        return kwargs
+
     def _avaliar_com_explicacao(self, curriculo_texto: str, vaga) -> tuple[float, str | None, dict | None]:
         """Mantém compatibilidade com implementações antigas do screener que retornam apenas score e parecer."""
         if hasattr(self.ai_screener, "avaliar_candidatura"):
-            resultado = self.ai_screener.avaliar_candidatura(
-                curriculo_texto=curriculo_texto,
-                vaga_descricao=vaga.descricao,
-                vaga_requisitos=vaga.requisitos,
-            )
+            kwargs = self._build_screener_kwargs(self.ai_screener.avaliar_candidatura, curriculo_texto, vaga)
+            resultado = self.ai_screener.avaliar_candidatura(**kwargs)
             score, feedback = resultado[0], resultado[1]
             analise = resultado[2] if len(resultado) > 2 else None
             return score, feedback, analise
-        score = self.ai_screener.calcular_match_score(
-            curriculo_texto=curriculo_texto,
-            vaga_descricao=vaga.descricao,
-            vaga_requisitos=vaga.requisitos,
-        )
+        kwargs = self._build_screener_kwargs(self.ai_screener.calcular_match_score, curriculo_texto, vaga)
+        score = self.ai_screener.calcular_match_score(**kwargs)
         return score, None, None
 
     def aplicar_para_vaga(self, vaga_id: int, candidato_id: int, curriculo_texto: str = "", curriculo_path: str = "", curriculo_nome: str = "", processar_ia: bool = True) -> Candidatura:
@@ -57,9 +67,7 @@ class RealizarCandidaturaUseCase:
             try:
                 score, feedback, analise = self._avaliar_com_explicacao(curriculo_texto, vaga)
                 salva.registrar_score(score, feedback, analise)
-
-                if score >= 85.0:
-                    salva.avancar_fase("Entrevista")
+                # A IA apenas avalia e sugere ao recrutador; a candidatura permanece em "Triagem" até decisão humana.
                 salva = self.candidatura_repo.salvar(salva)
             except Exception as e:
                 logger.warning(f"Erro síncrono ao calcular match_score com IA: {e}")
@@ -78,9 +86,7 @@ class RealizarCandidaturaUseCase:
         try:
             score, feedback, analise = self._avaliar_com_explicacao(curriculo_texto, vaga)
             candidatura.registrar_score(score, feedback, analise)
-
-            if score >= 85.0:
-                candidatura.avancar_fase("Entrevista")
+            # A IA apenas avalia e recomenda; a transição de fase é decisão exclusiva do recrutador.
             salva = self.candidatura_repo.salvar(candidatura)
             logger.info(f"Triagem de IA concluída para candidatura {candidatura_id}. Score: {score}")
             return salva
