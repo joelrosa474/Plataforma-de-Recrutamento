@@ -51,10 +51,27 @@ export type ApiApplication = {
 export type JobPage = { items: ApiJob[]; total: number; pagina: number; tamanho: number };
 export type MetricItem = { label: string; total: number };
 
+export type SystemHealth = {
+  banco_dados_ok: boolean;
+  ia_estado: "operacional" | "contingencia" | "desativada" | string;
+  ia_chave_configurada: boolean;
+  ia_modelo_principal: string;
+  ia_modelo_secundario: string;
+  ia_em_cooldown: boolean;
+  ia_cooldown_restante_segundos: number;
+  candidaturas_fallback_ia: number;
+  email_ativo: boolean;
+  email_provedor: string;
+};
+
+export type DailyTrendItem = { data: string; vagas: number; candidaturas: number };
+
 export type AdminSummary = {
   usuarios: number;
   empresas: number;
   candidatos: number;
+  empresas_pendentes?: number;
+  usuarios_suspensos?: number;
   vagas: number;
   candidaturas: number;
   triagens_ia_total?: number;
@@ -71,6 +88,102 @@ export type AdminSummary = {
   candidaturas_por_fase?: MetricItem[];
   novas_vagas_7d?: number;
   novas_candidaturas_7d?: number;
+  serie_30d?: DailyTrendItem[];
+  saude_sistema?: SystemHealth;
+};
+
+export type AdminCandidaturaItem = {
+  id: number;
+  vaga_id: number;
+  vaga_titulo: string;
+  empresa_nome?: string | null;
+  candidato_id: number;
+  candidato_nome: string;
+  candidato_email: string;
+  fase_atual: "Triagem" | "Entrevista" | "Contratado" | "Reprovado" | string;
+  match_score?: number | null;
+  feedback_ia?: string | null;
+  curriculo_nome?: string | null;
+  tem_curriculo: boolean;
+  is_fallback_ia: boolean;
+  data_aplicacao?: string | null;
+};
+
+export type AdminApplicationsPage = {
+  items: AdminCandidaturaItem[];
+  total: number;
+  pagina: number;
+  tamanho: number;
+  contagens: {
+    total: number;
+    falhas_ia: number;
+    triagem: number;
+    entrevista: number;
+    contratado: number;
+    reprovado: number;
+  };
+};
+
+export type AdminRetriageResult = {
+  status: string;
+  motivo?: string | null;
+  score_anterior?: number | null;
+  score_novo?: number | null;
+};
+
+export type AdminBatchRetriageResult = {
+  processadas: number;
+  atualizadas: number;
+  ignoradas: number;
+  detalhes: Array<Record<string, unknown>>;
+};
+
+export type AdminUsersPage = {
+  items: SessionUser[];
+  total: number;
+  pagina: number;
+  tamanho: number;
+  contagens: {
+    total: number;
+    candidatos: number;
+    empresas: number;
+    administradores: number;
+    empresas_pendentes?: number;
+    suspensos?: number;
+  };
+};
+
+export type AuditLogItem = {
+  id: number;
+  admin_id?: number | null;
+  admin_email: string;
+  acao: string;
+  alvo_tipo: string;
+  alvo_id?: number | null;
+  alvo_nome?: string | null;
+  motivo?: string | null;
+  detalhes?: Record<string, unknown> | null;
+  data_criacao: string;
+};
+
+export type AuditLogPage = {
+  items: AuditLogItem[];
+  total: number;
+  pagina: number;
+  tamanho: number;
+};
+
+export type AdminJobsPage = {
+  items: AdminJob[];
+  total: number;
+  pagina: number;
+  tamanho: number;
+  contagens: {
+    total: number;
+    abertas: number;
+    pausadas: number;
+    fechadas: number;
+  };
 };
 export type AdminJob = {
   id: number;
@@ -89,7 +202,21 @@ export type AdminJob = {
 };
 export type Notification = { id: number; titulo: string; mensagem: string; lida: boolean; data_criacao: string };
 
-export type SessionUser = { id: number; nome: string; email: string; tipo_perfil: string; localizacao?: string | null; experiencia?: string | null; competencias?: string[]; linkedin_url?: string | null; github_url?: string | null; perfil_publico_talentos?: boolean };
+export type SessionUser = {
+  id: number;
+  nome: string;
+  email: string;
+  tipo_perfil: string;
+  localizacao?: string | null;
+  experiencia?: string | null;
+  competencias?: string[];
+  linkedin_url?: string | null;
+  github_url?: string | null;
+  perfil_publico_talentos?: boolean;
+  ativo?: boolean;
+  empresa_verificada?: boolean;
+  motivo_suspensao?: string | null;
+};
 export type Talent = Pick<SessionUser, "id" | "nome" | "email" | "localizacao" | "experiencia" | "competencias" | "linkedin_url" | "github_url">;
 export type TalentPage = { items: Talent[]; total: number; pagina: number; tamanho: number };
 
@@ -243,30 +370,112 @@ export const api = {
   updatePassword: (senha_atual: string, nova_senha: string, token?: string) => request<void>("/api/auth/me/senha", { method: "PUT", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ senha_atual, nova_senha }) }),
   deleteAccount: (senha_atual: string, token?: string) => request<void>("/api/auth/me", { method: "DELETE", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ senha_atual }) }),
   adminSummary: (token?: string) => request<AdminSummary>("/api/admin/resumo", { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
-  adminUsers: (token?: string) => request<SessionUser[]>("/api/admin/usuarios", { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
+  adminUsers: (
+    filters: { busca?: string; tipo_perfil?: string; estado_conta?: string; pagina?: number; tamanho?: number } = {},
+    token?: string,
+  ) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "") {
+        params.set(key, String(value));
+      }
+    });
+    const qs = params.toString();
+    return request<AdminUsersPage>(`/api/admin/usuarios${qs ? `?${qs}` : ""}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  },
   updateAdminUserRole: (id: number, tipo_perfil: string, token?: string) =>
     request<SessionUser>(`/api/admin/usuarios/${id}/perfil`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ tipo_perfil }),
     }),
+  updateAdminUserStatus: (id: number, ativo: boolean, motivo?: string, token?: string) =>
+    request<SessionUser>(`/api/admin/usuarios/${id}/status`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ ativo, motivo: motivo?.trim() || undefined }),
+    }),
+  updateAdminCompanyVerification: (id: number, empresa_verificada: boolean, motivo?: string, token?: string) =>
+    request<SessionUser>(`/api/admin/usuarios/${id}/verificacao`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ empresa_verificada, motivo: motivo?.trim() || undefined }),
+    }),
+  adminAuditLogs: (
+    filters: { busca?: string; acao?: string; pagina?: number; tamanho?: number } = {},
+    token?: string,
+  ) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "") {
+        params.set(key, String(value));
+      }
+    });
+    const qs = params.toString();
+    return request<AuditLogPage>(`/api/admin/auditoria${qs ? `?${qs}` : ""}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  },
+  adminApplications: (
+    filters: { busca?: string; fase_atual?: string; apenas_falhas_ia?: boolean; vaga_id?: number; pagina?: number; tamanho?: number } = {},
+    token?: string,
+  ) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "" && value !== false) {
+        params.set(key, String(value));
+      }
+    });
+    const qs = params.toString();
+    return request<AdminApplicationsPage>(`/api/admin/candidaturas${qs ? `?${qs}` : ""}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  },
+  retriageAdminApplication: (id: number, token?: string) =>
+    request<AdminRetriageResult>(`/api/admin/candidaturas/${id}/re-triar`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }),
+  retriageAdminFailures: (token?: string) =>
+    request<AdminBatchRetriageResult>("/api/admin/candidaturas/re-triar-falhas", {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }),
   deleteAdminUser: (id: number, token?: string) =>
     request<void>(`/api/admin/usuarios/${id}`, {
       method: "DELETE",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     }),
-  adminJobs: (token?: string) => request<AdminJob[]>("/api/admin/vagas", { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
-  updateAdminJobStatus: (id: number, status: AdminJob["status"], token?: string) =>
+  adminJobs: (
+    filters: { busca?: string; status?: string; empresa_id?: number; pagina?: number; tamanho?: number } = {},
+    token?: string,
+  ) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "") {
+        params.set(key, String(value));
+      }
+    });
+    const qs = params.toString();
+    return request<AdminJobsPage>(`/api/admin/vagas${qs ? `?${qs}` : ""}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  },
+  updateAdminJobStatus: (id: number, status: AdminJob["status"], motivo?: string, token?: string) =>
     request<AdminJob>(`/api/admin/vagas/${id}/status`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, motivo: motivo?.trim() || undefined }),
     }),
-  deleteAdminJob: (id: number, token?: string) =>
-    request<void>(`/api/admin/vagas/${id}`, {
+  deleteAdminJob: (id: number, motivo?: string, token?: string) => {
+    const qs = motivo?.trim() ? `?motivo=${encodeURIComponent(motivo.trim())}` : "";
+    return request<void>(`/api/admin/vagas/${id}${qs}`, {
       method: "DELETE",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }),
+    });
+  },
   notifications: (token?: string) => request<Notification[]>("/api/notificacoes/", { headers: token ? { Authorization: `Bearer ${token}` } : {} }),
   readNotification: (id: number, token?: string) => request<Notification>(`/api/notificacoes/${id}/lida`, { method: "PUT", headers: token ? { Authorization: `Bearer ${token}` } : {} }),
   readAllNotifications: (token?: string) => request<void>("/api/notificacoes/ler-todas", { method: "PUT", headers: token ? { Authorization: `Bearer ${token}` } : {} }),

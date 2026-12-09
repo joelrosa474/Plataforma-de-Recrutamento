@@ -57,6 +57,9 @@ def migrate_sqlite_schema():
         "linkedin_url": "TEXT",
         "github_url": "TEXT",
         "perfil_publico_talentos": "INTEGER NOT NULL DEFAULT 0",
+        "ativo": "INTEGER NOT NULL DEFAULT 1",
+        "empresa_verificada": "INTEGER NOT NULL DEFAULT 1",
+        "motivo_suspensao": "TEXT",
     }
     with engine.begin() as connection:
         for name, definition in user_columns.items():

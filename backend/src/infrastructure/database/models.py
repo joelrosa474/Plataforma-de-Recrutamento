@@ -18,6 +18,9 @@ class UsuarioModel(Base):
     linkedin_url = Column(String, nullable=True)
     github_url = Column(String, nullable=True)
     perfil_publico_talentos = Column(Integer, default=0, nullable=False)
+    ativo = Column(Integer, default=1, nullable=False)
+    empresa_verificada = Column(Integer, default=1, nullable=False)
+    motivo_suspensao = Column(Text, nullable=True)
 
     def get_competencias_list(self):
         try:
@@ -96,4 +99,19 @@ class NotificacaoModel(Base):
     titulo = Column(String, nullable=False)
     mensagem = Column(Text, nullable=False)
     lida = Column(Integer, default=0, nullable=False)
+    data_criacao = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class AuditLogModel(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    admin_id = Column(Integer, nullable=True, index=True)
+    admin_email = Column(String, nullable=False)
+    acao = Column(String, nullable=False, index=True)
+    alvo_tipo = Column(String, nullable=False)
+    alvo_id = Column(Integer, nullable=True)
+    alvo_nome = Column(String, nullable=True)
+    motivo = Column(Text, nullable=True)
+    detalhes_json = Column(Text, nullable=True)
     data_criacao = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)

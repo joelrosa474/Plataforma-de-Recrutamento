@@ -70,6 +70,9 @@ class UsuarioResponse(BaseModel):
     linkedin_url: str | None = None
     github_url: str | None = None
     perfil_publico_talentos: bool = False
+    ativo: bool = True
+    empresa_verificada: bool = True
+    motivo_suspensao: str | None = None
 
 
 class TokenResponse(BaseModel):
@@ -209,6 +212,8 @@ def login(
         )
 
         return {"access_token": token, "token_type": "bearer", "usuario": usuario}
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     except ValueError:
         raise HTTPException(status_code=401, detail="Email ou senha incorretos.")
 
@@ -321,8 +326,11 @@ def perfil_candidato(candidato_id: int, current_user = Depends(get_current_empre
         .filter(CandidaturaModel.candidato_id == candidato_id, VagaModel.empresa_id == current_user.id)
         .first()
     )
-    if not candidatura_da_empresa and not candidato.perfil_publico_talentos:
-        raise HTTPException(status_code=403, detail="Este candidato não autorizou a consulta do perfil no Banco de Talentos.")
+    if not candidatura_da_empresa:
+        if not candidato.perfil_publico_talentos:
+            raise HTTPException(status_code=403, detail="Este candidato não autorizou a consulta do perfil no Banco de Talentos.")
+        if not getattr(current_user, "empresa_verificada", True):
+            raise HTTPException(status_code=403, detail="A sua empresa aguarda verificação da administração para consultar o Banco de Talentos.")
     return candidato
 
 

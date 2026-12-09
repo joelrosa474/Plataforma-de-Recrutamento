@@ -33,7 +33,15 @@ class AutenticacaoUseCase:
             raise ValueError("Email já cadastrado.")
 
         senha_hash = Hasher.gerar_hash(senha_plana)
-        novo_usuario = Usuario(nome=nome, email=email, senha_hash=senha_hash, tipo_perfil=tipo_perfil)
+        empresa_verificada = tipo_perfil != "Empresa"
+        novo_usuario = Usuario(
+            nome=nome,
+            email=email,
+            senha_hash=senha_hash,
+            tipo_perfil=tipo_perfil,
+            ativo=True,
+            empresa_verificada=empresa_verificada,
+        )
         return self.usuario_repo.salvar(novo_usuario)
 
     def login(self, email: str, senha_plana: str) -> str:
@@ -41,6 +49,10 @@ class AutenticacaoUseCase:
         usuario = self.usuario_repo.buscar_por_email(email)
         if not usuario or not Hasher.verificar_senha(senha_plana, usuario.senha_hash):
             raise ValueError("Email ou senha incorretos.")
+        if not getattr(usuario, "ativo", True):
+            motivo = (getattr(usuario, "motivo_suspensao", None) or "").strip()
+            detalhe = f" Motivo: {motivo}" if motivo else ""
+            raise PermissionError(f"Esta conta encontra-se suspensa pela administração.{detalhe}")
         if email in self._admin_emails() and usuario.tipo_perfil != "Administrador":
             usuario.tipo_perfil = "Administrador"
             usuario = self.usuario_repo.salvar(usuario)

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from src.domain.entities.vaga import Vaga
 from src.application.use_cases.gerenciar_vagas import GerenciarVagasUseCase
 from src.infrastructure.repositories.vaga_repository_sqlalchemy import VagaRepositorySQLAlchemy
-from src.adapters.api.dependencies import get_current_empresa, get_current_candidato
+from src.adapters.api.dependencies import get_current_empresa, get_current_verified_empresa, get_current_candidato
 from src.infrastructure.database.config import get_db, SessionLocal
 from src.infrastructure.database.models import CandidaturaModel, UsuarioModel
 from src.adapters.api.notificacoes_router import criar_notificacao
@@ -93,7 +93,7 @@ def notificar_candidatos_nova_vaga(vaga_id: int, vaga_titulo: str, nome_empresa:
 def criar_vaga(
     request: CriarVagaRequest,
     background_tasks: BackgroundTasks,
-    current_user = Depends(get_current_empresa),
+    current_user = Depends(get_current_verified_empresa),
     use_case: GerenciarVagasUseCase = Depends(get_vagas_use_case)
 ):
     vaga = use_case.criar_vaga(

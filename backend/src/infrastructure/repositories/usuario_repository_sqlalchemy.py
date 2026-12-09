@@ -22,8 +22,24 @@ class UsuarioRepositorySQLAlchemy(UsuarioRepository):
             db_usuario.linkedin_url = usuario.linkedin_url
             db_usuario.github_url = usuario.github_url
             db_usuario.perfil_publico_talentos = 1 if usuario.perfil_publico_talentos else 0
+            db_usuario.ativo = 1 if usuario.ativo else 0
+            db_usuario.empresa_verificada = 1 if usuario.empresa_verificada else 0
+            db_usuario.motivo_suspensao = usuario.motivo_suspensao
         else:
-            db_usuario = UsuarioModel(nome=usuario.nome, email=usuario.email, senha_hash=usuario.senha_hash, tipo_perfil=usuario.tipo_perfil, localizacao=usuario.localizacao, experiencia=usuario.experiencia, linkedin_url=usuario.linkedin_url, github_url=usuario.github_url, perfil_publico_talentos=1 if usuario.perfil_publico_talentos else 0)
+            db_usuario = UsuarioModel(
+                nome=usuario.nome,
+                email=usuario.email,
+                senha_hash=usuario.senha_hash,
+                tipo_perfil=usuario.tipo_perfil,
+                localizacao=usuario.localizacao,
+                experiencia=usuario.experiencia,
+                linkedin_url=usuario.linkedin_url,
+                github_url=usuario.github_url,
+                perfil_publico_talentos=1 if usuario.perfil_publico_talentos else 0,
+                ativo=1 if usuario.ativo else 0,
+                empresa_verificada=1 if usuario.empresa_verificada else 0,
+                motivo_suspensao=usuario.motivo_suspensao,
+            )
             db_usuario.set_competencias_list(usuario.competencias)
             self.db.add(db_usuario)
         try:
@@ -68,5 +84,8 @@ class UsuarioRepositorySQLAlchemy(UsuarioRepository):
             competencias=model.get_competencias_list(),
             linkedin_url=model.linkedin_url,
             github_url=model.github_url,
-            perfil_publico_talentos=bool(model.perfil_publico_talentos)
+            perfil_publico_talentos=bool(model.perfil_publico_talentos),
+            ativo=bool(getattr(model, "ativo", 1)),
+            empresa_verificada=bool(getattr(model, "empresa_verificada", 1)),
+            motivo_suspensao=getattr(model, "motivo_suspensao", None),
         )

@@ -11,6 +11,7 @@ import {
   LogOut,
   Briefcase,
   ShieldCheck,
+  History,
   X,
 } from "lucide-react";
 import { useSidebar } from "./SidebarContext";
@@ -55,6 +56,9 @@ export function Sidebar({ role }: SidebarProps) {
       { name: "Dashboard Admin", href: "/admin/dashboard", icon: LayoutDashboard },
       { name: "Gestão de Utilizadores", href: "/admin/users", icon: Users },
       { name: "Moderação de Vagas", href: "/admin/moderation", icon: ShieldCheck },
+      { name: "Candidaturas & IA", href: "/admin/applications", icon: FileText },
+      { name: "Auditoria", href: "/admin/audit", icon: History },
+      { name: "Configurações", href: "/admin/settings", icon: Settings },
     ];
   }
 

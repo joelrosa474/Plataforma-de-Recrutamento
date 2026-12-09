@@ -110,6 +110,26 @@ class GeminiScreenerAdapter(AIScreenerPort):
         """Retrocompatibilidade com logs e propriedades que consultam model_name."""
         return self.primary_model
 
+    def status_operacional(self) -> dict:
+        """Retorna o estado operacional atual do motor de IA para monitorização."""
+        now = time.time()
+        in_cooldown = bool(self.client) and now < self._primary_cooldown_until
+        cooldown_restante = max(0, int(self._primary_cooldown_until - now)) if in_cooldown else 0
+        if not self.client:
+            estado = "desativada"
+        elif in_cooldown:
+            estado = "contingencia"
+        else:
+            estado = "operacional"
+        return {
+            "estado": estado,
+            "chave_configurada": bool(self.client),
+            "modelo_principal": self.primary_model,
+            "modelo_secundario": self.backup_model,
+            "em_cooldown": in_cooldown,
+            "cooldown_restante_segundos": cooldown_restante,
+        }
+
     def _generate_content_with_fallback(self, contents: str, response_schema: type[BaseModel], temperature: float = 0.2) -> dict:
         """
         Executa a chamada à API do Gemini com failover automático:

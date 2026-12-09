@@ -49,6 +49,11 @@ def get_current_user(
         current_pwh = hashlib.sha256((user.senha_hash or "").encode("utf-8")).hexdigest()[:16]
         if token_pwh != current_pwh:
             raise credentials_exception
+    if not getattr(user, "ativo", True):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A sua conta encontra-se suspensa pela administração.",
+        )
     return user
 
 
@@ -57,6 +62,15 @@ def get_current_empresa(current_user = Depends(get_current_user)):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Apenas utilizadores do tipo Empresa podem realizar esta ação."
+        )
+    return current_user
+
+
+def get_current_verified_empresa(current_user = Depends(get_current_empresa)):
+    if not getattr(current_user, "empresa_verificada", True):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A sua empresa aguarda verificação da administração para realizar esta ação."
         )
     return current_user
 

@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from src.adapters.api.dependencies import get_current_empresa
+from src.adapters.api.dependencies import get_current_verified_empresa
 from src.infrastructure.database.config import get_db
 from src.infrastructure.database.models import UsuarioModel
 
@@ -41,7 +41,7 @@ def pesquisar_talentos(
     localizacao: Optional[str] = Query(default=None, max_length=100),
     pagina: int = Query(default=1, ge=1),
     tamanho: int = Query(default=20, ge=1, le=50),
-    current_user=Depends(get_current_empresa),
+    current_user=Depends(get_current_verified_empresa),
     db: Session = Depends(get_db),
 ):
     """Lista apenas candidatos que autorizaram a divulgação no Banco de Talentos."""

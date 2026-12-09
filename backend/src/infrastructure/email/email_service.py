@@ -52,6 +52,16 @@ class EmailService(EmailServicePort):
         self.resend_api_key = _clean(resend_api_key or os.getenv("RESEND_API_KEY"))
         self.brevo_api_key = _clean(brevo_api_key or os.getenv("BREVO_API_KEY"))
 
+    def status_operacional(self) -> dict:
+        """Retorna o provedor de e-mail ativo sem expor segredos."""
+        if self.brevo_api_key:
+            return {"ativo": True, "provedor": "Brevo API"}
+        if self.resend_api_key:
+            return {"ativo": True, "provedor": "Resend API"}
+        if self.smtp_host and self.smtp_user and self.smtp_password:
+            return {"ativo": True, "provedor": "SMTP"}
+        return {"ativo": False, "provedor": "Console (Desenvolvimento)"}
+
     def _render_layout(self, titulo: str, conteudo_html: str) -> str:
         """Gera o invólucro HTML padrão com estilo corporativo moderno e responsivo."""
         safe_title = html.escape(titulo or "")

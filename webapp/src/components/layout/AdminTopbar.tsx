@@ -1,13 +1,37 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Menu } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { getSession, SessionUser } from "@/lib/api";
+import { NotificationsPanel } from "@/components/notifications/NotificationsPanel";
 import { useSidebar } from "./SidebarContext";
 import logoSalu from "@/fotos/Salú (2).png";
 
 export function AdminTopbar() {
+  const [user, setUser] = useState<SessionUser | null>(null);
   const { toggle } = useSidebar();
+
+  useEffect(() => {
+    const syncUser = () => {
+      const session = getSession();
+      setUser(session?.user ?? null);
+    };
+    syncUser();
+    window.addEventListener("rh-session-updated", syncUser);
+    return () => window.removeEventListener("rh-session-updated", syncUser);
+  }, []);
+
+  const initials = user?.nome
+    ? user.nome
+        .split(" ")
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w.charAt(0))
+        .join("")
+        .toUpperCase()
+    : "AD";
 
   return (
     <header className="h-16 bg-white border-b border-slate-200 flex items-center px-4 sm:px-6 lg:px-8 justify-between sticky top-0 z-20">
@@ -30,13 +54,23 @@ export function AdminTopbar() {
         </h1>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-4">
+        <NotificationsPanel />
         <span className="hidden sm:inline-block text-xs font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
-          Super Admin
+          Administrador
         </span>
-        <div className="w-8 h-8 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center font-bold text-xs shadow-sm">
-          AD
-        </div>
+        <Link
+          href="/admin/settings"
+          className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2 sm:pr-3 hover:bg-slate-50 transition"
+          title="Configurações da conta"
+        >
+          <div className="w-8 h-8 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center font-bold text-xs uppercase shadow-sm">
+            {initials}
+          </div>
+          <span className="hidden md:inline text-xs font-semibold text-slate-700 max-w-[140px] truncate">
+            {user?.nome ?? "Administrador"}
+          </span>
+        </Link>
       </div>
     </header>
   );
