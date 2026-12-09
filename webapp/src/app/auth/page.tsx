@@ -4,6 +4,7 @@ import { FormEvent, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Check, Eye, EyeOff, X } from "lucide-react";
 import { api, saveSession, SessionUser } from "@/lib/api";
 import logoSalu from "@/fotos/Salú (2).png";
 import { LoadingModal } from "@/components/ui/LoadingModal";
@@ -30,6 +31,12 @@ function AuthPageContent() {
   const [debugLink, setDebugLink] = useState("");
   const [registeredEmail, setRegisteredEmail] = useState("");
   const [registeredPassword, setRegisteredPassword] = useState("");
+  const [registerName, setRegisterName] = useState("");
+  const [registerEmail, setRegisterEmail] = useState("");
+  const [registerPassword, setRegisterPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showRegisterPassword, setShowRegisterPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -55,16 +62,33 @@ function AuthPageContent() {
       : "/candidate/dashboard";
   }
 
+  function passwordRequirements(senha: string) {
+    return [
+      { label: "Pelo menos 8 caracteres", valid: senha.length >= 8 },
+      { label: "Uma letra maiúscula", valid: /[A-Z]/.test(senha) },
+      { label: "Uma letra minúscula", valid: /[a-z]/.test(senha) },
+      { label: "Um número", valid: /\d/.test(senha) },
+      { label: "Um carácter especial", valid: /[^A-Za-z0-9]/.test(senha) },
+    ];
+  }
+
   function validatePassword(senha: string): string {
     const bytes = new TextEncoder().encode(senha).length;
     if (bytes > 72) {
       return "A palavra-passe não pode exceder 72 bytes. Use uma senha mais curta.";
     }
-    if (senha.length < 8) {
-      return "A palavra-passe deve ter pelo menos 8 caracteres.";
+    const emFalta = passwordRequirements(senha).filter((requirement) => !requirement.valid);
+    if (emFalta.length) {
+      return `A palavra-passe deve cumprir os seguintes requisitos: ${emFalta.map((requirement) => requirement.label.toLowerCase()).join(", ")}.`;
     }
     return "";
   }
+
+  const currentPasswordRequirements = passwordRequirements(registerPassword);
+  const passwordIsStrong = registerPassword.length > 0 && currentPasswordRequirements.every((requirement) => requirement.valid) && !validatePassword(registerPassword);
+  const passwordsMatch = confirmPassword.length > 0 && registerPassword === confirmPassword;
+  const registerEmailIsValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(registerEmail);
+  const isRegistrationFormValid = Boolean(registerName.trim()) && registerEmailIsValid && passwordIsStrong && passwordsMatch;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -239,7 +263,7 @@ function AuthPageContent() {
               <>
                 <label className="block text-sm font-medium text-slate-700">
                   Nome completo
-                  <input required name="nome" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:border-sky-500 focus:outline-none" />
+                  <input required name="nome" value={registerName} onChange={(event) => setRegisterName(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:border-sky-500 focus:outline-none" />
                 </label>
                 <label className="block text-sm font-medium text-slate-700">
                   Tipo de Perfil
@@ -251,37 +275,64 @@ function AuthPageContent() {
               </>
             )}
 
-            {mode !== "reset" && (
+            {(mode === "login" || mode === "forgot") && (
               <label className="block text-sm font-medium text-slate-700">
                 E-mail
                 <input required type="email" name="email" className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:border-sky-500 focus:outline-none" />
               </label>
             )}
 
-            {(mode === "login" || mode === "register") && (
+            {mode === "register" && (
+              <label className="block text-sm font-medium text-slate-700">
+                E-mail
+                <input required type="email" name="email" value={registerEmail} onChange={(event) => setRegisterEmail(event.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:border-sky-500 focus:outline-none" />
+                {registerEmail && !registerEmailIsValid && <span className="mt-1 block text-xs text-red-600">Insira um e-mail válido.</span>}
+              </label>
+            )}
+
+            {mode === "login" && (
               <div>
                 <label className="block text-sm font-medium text-slate-700">Palavra-passe</label>
                 <input
                   required
                   type="password"
                   name="senha"
-                  placeholder={mode === "register" ? "Mínimo 8 caracteres" : "••••••••"}
+                  placeholder="••••••••"
                   className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:border-sky-500 focus:outline-none"
                 />
               </div>
             )}
 
             {mode === "register" && (
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Confirmar palavra-passe</label>
-                <input
-                  required
-                  type="password"
-                  name="confirmar_senha"
-                  placeholder="Repita a palavra-passe"
-                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:border-sky-500 focus:outline-none"
-                />
-              </div>
+              <>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700" htmlFor="register-password">Palavra-passe</label>
+                  <div className="relative mt-1">
+                    <input required id="register-password" type={showRegisterPassword ? "text" : "password"} name="senha" value={registerPassword} onChange={(event) => setRegisterPassword(event.target.value)} placeholder="Crie uma palavra-passe forte" aria-describedby="password-requirements" className="w-full rounded-md border border-slate-300 px-3 py-2 pr-11 text-slate-900 focus:border-sky-500 focus:outline-none" />
+                    <button type="button" onClick={() => setShowRegisterPassword((visible) => !visible)} aria-label={showRegisterPassword ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-sky-700">
+                      {showRegisterPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
+                  </div>
+                  <ul id="password-requirements" aria-live="polite" className="mt-2 grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">
+                    {currentPasswordRequirements.map((requirement) => (
+                      <li key={requirement.label} className={`flex items-center gap-1.5 ${requirement.valid ? "text-emerald-700" : "text-slate-500"}`}>
+                        {requirement.valid ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <X className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {requirement.label}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700" htmlFor="confirm-password">Confirmar palavra-passe</label>
+                  <div className="relative mt-1">
+                    <input required id="confirm-password" type={showConfirmPassword ? "text" : "password"} name="confirmar_senha" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Repita a palavra-passe" aria-describedby={confirmPassword ? "confirm-password-message" : undefined} className={`w-full rounded-md border px-3 py-2 pr-11 text-slate-900 focus:outline-none ${confirmPassword && !passwordsMatch ? "border-red-400 focus:border-red-500" : "border-slate-300 focus:border-sky-500"}`} />
+                    <button type="button" onClick={() => setShowConfirmPassword((visible) => !visible)} aria-label={showConfirmPassword ? "Ocultar confirmação da palavra-passe" : "Mostrar confirmação da palavra-passe"} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-sky-700">
+                      {showConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
+                  </div>
+                  {confirmPassword && <p id="confirm-password-message" role={passwordsMatch ? undefined : "alert"} className={`mt-1 text-xs ${passwordsMatch ? "text-emerald-700" : "text-red-600"}`}>{passwordsMatch ? "As palavras-passe coincidem." : "As palavras-passe não coincidem."}</p>}
+                </div>
+              </>
             )}
 
             {mode === "reset" && (
@@ -313,7 +364,7 @@ function AuthPageContent() {
             {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700 border border-red-200">{error}</p>}
 
             <button
-              disabled={loading}
+              disabled={loading || (mode === "register" && !isRegistrationFormValid)}
               className="w-full rounded-md bg-sky-600 py-2.5 text-sm font-bold text-white transition hover:bg-sky-700 disabled:opacity-60"
             >
               {mode === "login" ? "Entrar" : mode === "register" ? "Criar conta" : mode === "forgot" ? "Enviar link de recuperação" : "Redefinir palavra-passe"}

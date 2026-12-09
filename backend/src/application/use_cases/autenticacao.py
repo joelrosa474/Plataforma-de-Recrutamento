@@ -20,8 +20,7 @@ class AutenticacaoUseCase:
             raise ValueError("O nome é obrigatório.")
         if not self._email_valido(email):
             raise ValueError("E-mail inválido.")
-        if len(senha_plana) < 8:
-            raise ValueError("A palavra-passe deve ter pelo menos 8 caracteres.")
+        Hasher.validar_senha_forte(senha_plana)
         perfis_publicos = {"Candidato", "Empresa"}
         if tipo_perfil not in perfis_publicos:
             raise ValueError("Tipo de perfil inválido.")

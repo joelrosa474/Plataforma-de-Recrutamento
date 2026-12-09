@@ -54,9 +54,7 @@ class RegistroRequest(BaseModel):
     @field_validator("senha")
     @classmethod
     def validar_senha(cls, valor: str) -> str:
-        if len(valor.encode("utf-8")) > 72:
-            raise ValueError("A palavra-passe não pode exceder 72 bytes.")
-        return valor
+        return Hasher.validar_senha_forte(valor)
 
 
 class UsuarioResponse(BaseModel):
@@ -121,9 +119,7 @@ class AtualizarSenhaRequest(BaseModel):
     @field_validator("nova_senha")
     @classmethod
     def validar_nova_senha_bytes(cls, valor: str) -> str:
-        if len(valor.encode("utf-8")) > 72:
-            raise ValueError("A palavra-passe não pode exceder 72 bytes.")
-        return valor
+        return Hasher.validar_senha_forte(valor)
 
 
 class ExcluirContaRequest(BaseModel):
@@ -141,9 +137,7 @@ class RedefinirSenhaRequest(BaseModel):
     @field_validator("nova_senha")
     @classmethod
     def validar_redefinir_senha_bytes(cls, valor: str) -> str:
-        if len(valor.encode("utf-8")) > 72:
-            raise ValueError("A palavra-passe não pode exceder 72 bytes.")
-        return valor
+        return Hasher.validar_senha_forte(valor)
 
 
 @router.post("/registrar", response_model=UsuarioResponse)
@@ -354,8 +348,6 @@ def atualizar_email(request: AtualizarEmailRequest, current_user = Depends(get_c
 
 @router.put("/me/senha", status_code=204)
 def atualizar_senha(request: AtualizarSenhaRequest, current_user = Depends(get_current_user), db: Session = Depends(get_db)):
-    if len(request.nova_senha) < 8:
-        raise HTTPException(status_code=400, detail="A nova palavra-passe deve ter pelo menos 8 caracteres")
     if not Hasher.verificar_senha(request.senha_atual, current_user.senha_hash):
         raise HTTPException(status_code=400, detail="Palavra-passe atual incorreta")
     try:

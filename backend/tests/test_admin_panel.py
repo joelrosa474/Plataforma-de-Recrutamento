@@ -63,7 +63,7 @@ class TestAdminPanel(unittest.TestCase):
             Usuario(
                 nome="Admin Teste",
                 email="admin@plataforma.pt",
-                senha_hash=Hasher.gerar_hash("SenhaForte123"),
+                senha_hash=Hasher.gerar_hash("Senha@Forte123"),
                 tipo_perfil="Administrador",
                 ativo=True,
                 empresa_verificada=True,
@@ -73,7 +73,7 @@ class TestAdminPanel(unittest.TestCase):
             Usuario(
                 nome="Empresa Alfa",
                 email="alfa@empresa.pt",
-                senha_hash=Hasher.gerar_hash("SenhaForte123"),
+                senha_hash=Hasher.gerar_hash("Senha@Forte123"),
                 tipo_perfil="Empresa",
                 ativo=True,
                 empresa_verificada=False,
@@ -83,7 +83,7 @@ class TestAdminPanel(unittest.TestCase):
             Usuario(
                 nome="Joao Candidato",
                 email="joao@candidato.pt",
-                senha_hash=Hasher.gerar_hash("SenhaForte123"),
+                senha_hash=Hasher.gerar_hash("Senha@Forte123"),
                 tipo_perfil="Candidato",
                 ativo=True,
                 empresa_verificada=True,
@@ -214,7 +214,7 @@ class TestAdminPanel(unittest.TestCase):
 
         auth_uc = AutenticacaoUseCase(self.repo)
         with self.assertRaisesRegex(PermissionError, "Atividade suspeita"):
-            auth_uc.login(self.candidato.email, "SenhaForte123")
+            auth_uc.login(self.candidato.email, "Senha@Forte123")
 
         audit_page = admin_router.listar_auditoria(busca=None, acao="suspender_utilizador", pagina=1, tamanho=10, _=self.admin, db=self.db)
         self.assertEqual(audit_page.total, 1)
@@ -226,7 +226,7 @@ class TestAdminPanel(unittest.TestCase):
                 Usuario(
                     nome="Outro Admin",
                     email="outro@plataforma.pt",
-                    senha_hash=Hasher.gerar_hash("SenhaForte123"),
+                    senha_hash=Hasher.gerar_hash("Senha@Forte123"),
                     tipo_perfil="Administrador",
                 )
             )
@@ -336,8 +336,8 @@ class TestAdminPanel(unittest.TestCase):
     def test_nova_empresa_inicia_pendente_verificacao_no_registro(self):
         mem_repo = UsuarioRepositoryMemory()
         auth_uc = AutenticacaoUseCase(mem_repo)
-        empresa = auth_uc.registrar("Nova Startup", "nova@startup.pt", "SenhaForte123", "Empresa")
-        candidato = auth_uc.registrar("Novo Candidato", "cand@startup.pt", "SenhaForte123", "Candidato")
+        empresa = auth_uc.registrar("Nova Startup", "nova@startup.pt", "Senha@Forte123", "Empresa")
+        candidato = auth_uc.registrar("Novo Candidato", "cand@startup.pt", "Senha@Forte123", "Candidato")
         self.assertFalse(empresa.empresa_verificada)
         self.assertTrue(candidato.empresa_verificada)
 

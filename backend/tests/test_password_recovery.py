@@ -19,7 +19,7 @@ class TestPasswordRecovery(unittest.TestCase):
         self.usuario = UsuarioModel(
             nome="Recovery Test User",
             email="recovery_test@empresa.com",
-            senha_hash=Hasher.gerar_hash("senhaAntiga123"),
+            senha_hash=Hasher.gerar_hash("SenhaAntiga@123"),
             tipo_perfil="Candidato"
         )
         self.db.add(self.usuario)
@@ -43,7 +43,7 @@ class TestPasswordRecovery(unittest.TestCase):
         # 2. Redefine a senha com o token recebido
         res_reset = self.client.post("/api/auth/redefinir-senha", json={
             "token": token,
-            "nova_senha": "novaSenhaSuperSegura456"
+            "nova_senha": "NovaSenha@456"
         })
         self.assertEqual(res_reset.status_code, 200)
         self.assertIn("redefinida com sucesso", res_reset.json()["message"])
@@ -51,7 +51,7 @@ class TestPasswordRecovery(unittest.TestCase):
         # 3. Testa login com a nova senha
         res_login = self.client.post(
             "/api/auth/login",
-            data={"username": "recovery_test@empresa.com", "password": "novaSenhaSuperSegura456"}
+            data={"username": "recovery_test@empresa.com", "password": "NovaSenha@456"}
         )
         self.assertEqual(res_login.status_code, 200)
         # Verifica se o cookie HttpOnly foi enviado
@@ -60,7 +60,7 @@ class TestPasswordRecovery(unittest.TestCase):
         # 4. Tenta reutilizar o mesmo token (deve ser rejeitado)
         res_reuse = self.client.post("/api/auth/redefinir-senha", json={
             "token": token,
-            "nova_senha": "outraSenhaInvalida789"
+            "nova_senha": "OutraSenha@789"
         })
         self.assertEqual(res_reuse.status_code, 400)
 
