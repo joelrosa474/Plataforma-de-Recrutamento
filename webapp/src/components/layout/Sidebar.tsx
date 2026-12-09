@@ -41,6 +41,7 @@ export function Sidebar({ role }: SidebarProps) {
       { name: "Painel de Controlo", href: "/company/dashboard", icon: LayoutDashboard },
       { name: "Minhas Vagas", href: "/company/jobs", icon: Briefcase },
       { name: "Candidatos (ATS)", href: "/company/candidates", icon: Users },
+      { name: "Ranking de Candidatos", href: "/company/ranking", icon: ShieldCheck },
       { name: "Banco de Talentos", href: "/company/talents", icon: Users },
       { name: "Perfil da Empresa", href: "/company/profile", icon: Briefcase },
       { name: "Configurações", href: "/company/settings", icon: Settings },

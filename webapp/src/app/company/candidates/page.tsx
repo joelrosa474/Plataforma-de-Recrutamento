@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { FileDown, Sparkles, MapPin, Mail, Calendar, CalendarDays, FileText, CheckCircle, Clock, ChevronDown, ChevronUp, CircleAlert, Lightbulb, ClipboardList, Medal, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { FileDown, Sparkles, MapPin, Mail, Calendar, CalendarDays, FileText, CheckCircle, Clock, ChevronDown, ChevronUp, CircleAlert, Lightbulb, ClipboardList } from "lucide-react";
 import { api, ApiApplication, ApiJob, getSession, SessionUser } from "@/lib/api";
 
 const ALLOWED_PHASE_OPTIONS: Record<ApiApplication["fase_atual"], ApiApplication["fase_atual"][]> = {
@@ -18,7 +19,6 @@ function toLocalDatetimeInput(iso?: string | null): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-
 export default function CompanyCandidatesPage() {
   const [jobs, setJobs] = useState<ApiJob[]>([]);
   const [jobId, setJobId] = useState("");
@@ -28,10 +28,6 @@ export default function CompanyCandidatesPage() {
   const requestedProfiles = useRef<Set<number>>(new Set());
   const [error, setError] = useState("");
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
-  const [candidateSearch, setCandidateSearch] = useState("");
-  const [phaseFilter, setPhaseFilter] = useState<"todas" | ApiApplication["fase_atual"]>("todas");
-  const [matchFilter, setMatchFilter] = useState<"todos" | "alto" | "medio" | "baixo" | "pendente">("todos");
-  const [sortBy, setSortBy] = useState<"ranking" | "recentes" | "nome">("ranking");
 
   useEffect(() => {
     const session = getSession();
@@ -162,42 +158,6 @@ export default function CompanyCandidatesPage() {
     finally { setScheduling(false); }
   }
 
-  const rankedApplications = useMemo(() => {
-    const byRanking = [...apps].sort((a, b) => {
-      const scoreA = a.match_score ?? -1;
-      const scoreB = b.match_score ?? -1;
-      return scoreB - scoreA || new Date(b.data_aplicacao).getTime() - new Date(a.data_aplicacao).getTime();
-    });
-    const rankById = new Map(byRanking.map((app, index) => [app.id, index + 1]));
-    const search = candidateSearch.trim().toLocaleLowerCase();
-    const filtered = apps.filter((app) => {
-      const candidato = app.candidato || profiles[app.candidato_id];
-      const nameAndProfile = [candidato?.nome, candidato?.email, candidato?.localizacao, ...(candidato?.competencias ?? [])]
-        .filter(Boolean)
-        .join(" ")
-        .toLocaleLowerCase();
-      const score = app.match_score;
-      const matchesSearch = !search || nameAndProfile.includes(search);
-      const matchesPhase = phaseFilter === "todas" || app.fase_atual === phaseFilter;
-      const matchesScore = matchFilter === "todos"
-        || (matchFilter === "pendente" && score === null)
-        || (matchFilter === "alto" && score !== null && score >= 80)
-        || (matchFilter === "medio" && score !== null && score >= 60 && score < 80)
-        || (matchFilter === "baixo" && score !== null && score < 60);
-      return matchesSearch && matchesPhase && matchesScore;
-    });
-    filtered.sort((a, b) => {
-      if (sortBy === "nome") {
-        const nameA = (a.candidato || profiles[a.candidato_id])?.nome ?? "";
-        const nameB = (b.candidato || profiles[b.candidato_id])?.nome ?? "";
-        return nameA.localeCompare(nameB, "pt");
-      }
-      if (sortBy === "recentes") return new Date(b.data_aplicacao).getTime() - new Date(a.data_aplicacao).getTime();
-      return (rankById.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rankById.get(b.id) ?? Number.MAX_SAFE_INTEGER);
-    });
-    return filtered.map((app) => ({ app, rank: rankById.get(app.id) ?? 0 }));
-  }, [apps, candidateSearch, matchFilter, phaseFilter, profiles, sortBy]);
-
   return (
     <section className="space-y-6">
       <div>
@@ -211,7 +171,7 @@ export default function CompanyCandidatesPage() {
         </div>
       )}
 
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-end">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
         <label className="block max-w-md w-full text-sm font-medium text-slate-700">
           Filtrar por Vaga:
           <select
@@ -227,20 +187,7 @@ export default function CompanyCandidatesPage() {
             ))}
           </select>
         </label>
-        <div className="grid flex-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <label className="block text-sm font-medium text-slate-700">Pesquisar candidato
-            <span className="relative mt-1 block"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={candidateSearch} onChange={(event) => setCandidateSearch(event.target.value)} placeholder="Nome ou competência" className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm shadow-sm outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500" /></span>
-          </label>
-          <label className="block text-sm font-medium text-slate-700">Fase
-            <select value={phaseFilter} onChange={(event) => setPhaseFilter(event.target.value as typeof phaseFilter)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"><option value="todas">Todas as fases</option><option value="Triagem">Triagem</option><option value="Entrevista">Entrevista</option><option value="Contratado">Contratado</option><option value="Reprovado">Reprovado</option></select>
-          </label>
-          <label className="block text-sm font-medium text-slate-700">Match IA
-            <select value={matchFilter} onChange={(event) => setMatchFilter(event.target.value as typeof matchFilter)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"><option value="todos">Todos os níveis</option><option value="alto">Alta aderência (80%+)</option><option value="medio">Aderência média (60–79%)</option><option value="baixo">Baixa aderência (&lt;60%)</option><option value="pendente">Análise pendente</option></select>
-          </label>
-          <label className="block text-sm font-medium text-slate-700">Ordenar por
-            <select value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)} className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500"><option value="ranking">Ranking de match</option><option value="recentes">Mais recentes</option><option value="nome">Nome (A–Z)</option></select>
-          </label>
-        </div>
+        <Link href={jobId ? `/company/ranking?jobId=${jobId}` : "/company/ranking"} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-4 text-sm font-bold text-violet-700 hover:bg-violet-100"><Sparkles className="h-4 w-4" />Ver ranking da IA</Link>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -256,11 +203,9 @@ export default function CompanyCandidatesPage() {
           </div>
         ) : !jobId ? (
           <p className="p-8 text-sm text-slate-500">Selecione uma vaga acima para consultar os candidatos.</p>
-        ) : rankedApplications.length === 0 ? (
-          <div className="p-12 text-center"><SlidersHorizontal className="mx-auto h-10 w-10 text-slate-300" /><p className="mt-3 text-base font-semibold text-slate-700">Nenhum candidato corresponde aos filtros</p><button type="button" onClick={() => { setCandidateSearch(""); setPhaseFilter("todas"); setMatchFilter("todos"); }} className="mt-3 text-sm font-semibold text-sky-700 hover:underline">Limpar filtros</button></div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {rankedApplications.map(({ app, rank }) => {
+            {apps.map((app) => {
               const candidato = app.candidato || profiles[app.candidato_id];
               const score = app.match_score;
               const hasCV = app.tem_curriculo ?? true;
@@ -272,7 +217,6 @@ export default function CompanyCandidatesPage() {
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${rank <= 3 ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700"}`} title="Posição no ranking por percentagem de match"><Medal className="h-3.5 w-3.5" /> #{rank} no ranking</span>
                         <h2 className="text-lg font-bold text-slate-950">
                           {candidato?.nome ?? `Candidato #${app.candidato_id}`}
                         </h2>
@@ -325,11 +269,6 @@ export default function CompanyCandidatesPage() {
                           ))}
                         </div>
                       )}
-                      <div className="grid gap-2 pt-1 text-xs sm:grid-cols-3">
-                        <RankingDetail title="Competências correspondentes" items={analysis?.competencias_alinhadas ?? []} tone="emerald" emptyLabel="A análise de IA ainda não identificou competências." />
-                        <RankingDetail title="Requisitos em falta" items={analysis?.requisitos_em_falta ?? []} tone="amber" emptyLabel="Sem requisitos pendentes identificados." />
-                        <div className="rounded-lg border border-violet-100 bg-violet-50/60 p-2.5"><p className="flex items-center gap-1 font-bold text-violet-950"><Lightbulb className="h-3.5 w-3.5" /> Recomendação da IA</p><p className="mt-1 leading-relaxed text-slate-700">{analysis?.recomendacao ?? (app.feedback_ia ? "Consulte o parecer da IA para mais detalhes." : "A análise está a ser processada.")}</p></div>
-                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
@@ -444,7 +383,6 @@ export default function CompanyCandidatesPage() {
     </section>
   );
 }
-
 function ExplanationList({ title, items, className, emptyLabel }: { title: string; items: string[]; className: string; emptyLabel: string }) {
   return (
     <div className={`rounded-lg border p-3 ${className}`}>
@@ -458,14 +396,4 @@ function ExplanationList({ title, items, className, emptyLabel }: { title: strin
   );
 }
 
-function RankingDetail({ title, items, tone, emptyLabel }: { title: string; items: string[]; tone: "emerald" | "amber"; emptyLabel: string }) {
-  const styles = tone === "emerald"
-    ? "border-emerald-100 bg-emerald-50/60 text-emerald-950"
-    : "border-amber-100 bg-amber-50/60 text-amber-950";
-  return (
-    <div className={`rounded-lg border p-2.5 ${styles}`}>
-      <p className="font-bold">{title}</p>
-      {items.length > 0 ? <p className="mt-1 leading-relaxed text-slate-700">{items.join(" · ")}</p> : <p className="mt-1 leading-relaxed text-slate-600">{emptyLabel}</p>}
-    </div>
-  );
-}
+
