@@ -116,6 +116,7 @@ function AuthPageContent() {
         setLoadingSubmessage("Aguarde enquanto processamos o seu pedido.");
         const res = await api.requestPasswordReset(email);
         setSuccessMessage(res.message);
+        setLoading(false);
         return;
       }
 
