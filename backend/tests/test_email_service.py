@@ -44,7 +44,7 @@ class TestEmailService(unittest.TestCase):
         service = EmailService()
         with patch.object(service, "enviar_email", return_value=True) as mock_send:
             self.assertTrue(service.enviar_alerta_alteracao_senha("usuario@teste.com", "Ana Silva"))
-            self.assertIn("palavra-passe foi alterada", mock_send.call_args[0][2])
+            self.assertIn("palavra-passe da sua conta foi alterada", mock_send.call_args[0][2])
 
     def test_notificacao_candidatura_template(self):
         """Verifica se o e-mail de atualização de fase contém título e fase."""

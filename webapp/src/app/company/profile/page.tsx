@@ -1,26 +1,21 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
-import { Building2, CheckCircle2, AlertCircle } from "lucide-react";
+import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { AlertCircle, Building2, CheckCircle2, ExternalLink, Globe2, Linkedin, MapPin, Pencil, Tags } from "lucide-react";
 import { api, getSession, saveSession, SessionUser } from "@/lib/api";
 
 export default function CompanyProfilePage() {
   const [company, setCompany] = useState<SessionUser | null>(null);
   const [loadingProfile, setLoadingProfile] = useState(true);
+  const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const session = getSession();
-    if (!session) {
-      setLoadingProfile(false);
-      return;
-    }
-    api.myProfile(session.token)
-      .then(setCompany)
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoadingProfile(false));
+    if (!session) { setLoadingProfile(false); return; }
+    api.myProfile(session.token).then(setCompany).catch((e: Error) => setError(e.message)).finally(() => setLoadingProfile(false));
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -28,140 +23,23 @@ export default function CompanyProfilePage() {
     const session = getSession();
     if (!session) return;
     const form = new FormData(event.currentTarget);
-    setSaving(true);
-    setMessage("");
-    setError("");
+    const nome = String(form.get("nome")).trim();
+    if (nome.length < 2) { setError("Indique o nome da empresa com pelo menos 2 caracteres."); return; }
+    setSaving(true); setError("");
     try {
-      const updated = await api.updateProfile(
-        {
-          nome: String(form.get("nome")),
-          localizacao: String(form.get("localizacao")) || null,
-          experiencia: String(form.get("experiencia")) || null,
-          competencias: String(form.get("competencias"))
-            .split(",")
-            .map((item) => item.trim())
-            .filter(Boolean),
-          linkedin_url: String(form.get("linkedin_url")) || null,
-          github_url: String(form.get("github_url")) || null,
-        },
-        session.token
-      );
-      setCompany(updated);
-      saveSession(session.token, updated);
-      setMessage("Perfil institucional atualizado com sucesso.");
-      setTimeout(() => setMessage(""), 4000);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Não foi possível guardar o perfil.");
-    } finally {
-      setSaving(false);
-    }
+      const updated = await api.updateProfile({ nome, localizacao: String(form.get("localizacao")).trim() || null, experiencia: String(form.get("experiencia")).trim() || null, competencias: String(form.get("competencias")).split(",").map((item) => item.trim()).filter(Boolean), linkedin_url: String(form.get("linkedin_url")).trim() || null, github_url: String(form.get("github_url")).trim() || null }, session.token);
+      setCompany(updated); saveSession(session.token, updated); setEditing(false); setMessage("Perfil institucional actualizado com sucesso.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Não foi possível guardar o perfil."); } finally { setSaving(false); }
   }
 
-  return (
-    <div className="max-w-3xl">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-8 shadow-sm">
-        <div className="flex items-center gap-2.5 text-sky-700">
-          <Building2 className="h-6 w-6" />
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-950">Perfil da Empresa</h1>
-        </div>
-        <p className="mt-1 text-xs sm:text-sm text-slate-600">
-          Apresente a sua organização aos candidatos e organize os dados institucionais da marca.
-        </p>
-
-        {message && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-emerald-50 p-3.5 text-sm font-semibold text-emerald-800 border border-emerald-200">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-            <span>{message}</span>
-          </div>
-        )}
-
-        {error && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl bg-red-50 p-3.5 text-sm font-semibold text-red-700 border border-red-200">
-            <AlertCircle className="h-5 w-5 text-red-500 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {loadingProfile ? (
-          <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">
-            A carregar os dados da empresa…
-          </div>
-        ) : !company ? null : (
-        <form onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2">
-          <label className="block text-xs sm:text-sm font-semibold text-slate-800">
-            Nome da Empresa *
-            <input
-              required
-              name="nome"
-              defaultValue={company?.nome}
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-base sm:text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-1 focus:ring-sky-500"
-            />
-          </label>
-
-          <label className="block text-xs sm:text-sm font-semibold text-slate-800">
-            Sede / Localização
-            <input
-              name="localizacao"
-              defaultValue={company?.localizacao ?? ""}
-              placeholder="Ex.: Luanda, Angola"
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-base sm:text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-1 focus:ring-sky-500"
-            />
-          </label>
-
-          <label className="block text-xs sm:text-sm font-semibold text-slate-800 sm:col-span-2">
-            Sobre a Empresa
-            <textarea
-              name="experiencia"
-              rows={4}
-              defaultValue={company?.experiencia ?? ""}
-              placeholder="Setor, missão, cultura da empresa e benefícios oferecidos..."
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-base sm:text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-1 focus:ring-sky-500"
-            />
-          </label>
-
-          <label className="block text-xs sm:text-sm font-semibold text-slate-800 sm:col-span-2">
-            Áreas de Atuação (separadas por vírgula)
-            <input
-              name="competencias"
-              defaultValue={company?.competencias?.join(", ") ?? ""}
-              placeholder="Ex.: Tecnologia, Consultoria, Telecomunicações"
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-base sm:text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-1 focus:ring-sky-500"
-            />
-          </label>
-
-          <label className="block text-xs sm:text-sm font-semibold text-slate-800">
-            Página do LinkedIn
-            <input
-              type="url"
-              name="linkedin_url"
-              defaultValue={company?.linkedin_url ?? ""}
-              placeholder="https://linkedin.com/company/sua-empresa"
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-base sm:text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-1 focus:ring-sky-500"
-            />
-          </label>
-
-          <label className="block text-xs sm:text-sm font-semibold text-slate-800">
-            Website Oficial
-            <input
-              type="url"
-              name="github_url"
-              defaultValue={company?.github_url ?? ""}
-              placeholder="https://suaempresa.co.ao"
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-base sm:text-sm text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-1 focus:ring-sky-500"
-            />
-          </label>
-
-          <div className="sm:col-span-2 pt-2">
-            <button
-              disabled={saving}
-              className="w-full sm:w-auto rounded-xl bg-sky-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-60"
-            >
-              {saving ? "A guardar…" : "Guardar Perfil"}
-            </button>
-          </div>
-        </form>
-        )}
-      </section>
-    </div>
-  );
+  return <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-10"><section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="border-b border-sky-100 bg-gradient-to-r from-sky-50 to-white p-5 sm:p-8"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start"><div className="flex items-center gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-600 text-white"><Building2 className="h-6 w-6" /></div><div><p className="text-xs font-bold uppercase tracking-wider text-sky-700">Perfil institucional</p><h1 className="text-xl font-bold text-slate-950 sm:text-2xl">{company?.nome ?? "Perfil da empresa"}</h1><p className="mt-0.5 text-sm text-slate-600">{company?.email}</p></div></div>{!loadingProfile && company && !editing && <button onClick={() => { setError(""); setMessage(""); setEditing(true); }} className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-sky-700"><Pencil className="h-4 w-4" />Editar perfil</button>}</div></div>
+    <div className="p-5 sm:p-8">{message && <Notice success>{message}</Notice>}{error && <Notice>{error}</Notice>}{loadingProfile ? <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">A carregar os dados da empresa…</div> : !company ? null : editing ? <CompanyForm company={company} saving={saving} onSubmit={submit} onCancel={() => { setError(""); setEditing(false); }} /> : <CompanyView company={company} />}</div>
+  </section></div>;
 }
+
+function Notice({ success = false, children }: { success?: boolean; children: string }) { const Icon = success ? CheckCircle2 : AlertCircle; return <div className={`mb-5 flex items-center gap-2 rounded-xl border p-3.5 text-sm font-semibold ${success ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"}`}><Icon className="h-5 w-5 shrink-0" />{children}</div>; }
+function Missing({ children = "Não informado" }: { children?: string }) { return <span className="text-sm italic text-slate-400">{children}</span>; }
+function CompanyView({ company }: { company: SessionUser }) { const areas = company.competencias ?? []; return <div className="grid gap-5 md:grid-cols-2"><article className="rounded-2xl border border-slate-200 p-5 md:col-span-2"><div className="flex items-center gap-2 text-slate-900"><Building2 className="h-5 w-5 text-sky-600" /><h2 className="font-bold">Sobre a empresa</h2></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{company.experiencia || <Missing>Adicione a apresentação institucional, missão e cultura da empresa.</Missing>}</p></article><article className="rounded-2xl border border-slate-200 p-5"><div className="flex items-center gap-2 text-slate-900"><Tags className="h-5 w-5 text-sky-600" /><h2 className="font-bold">Áreas de actuação</h2></div><div className="mt-3 flex flex-wrap gap-2">{areas.length ? areas.map((area) => <span key={area} className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">{area}</span>) : <Missing>Sem áreas de actuação registadas.</Missing>}</div></article><article className="rounded-2xl border border-slate-200 p-5"><div className="flex items-center gap-2 text-slate-900"><MapPin className="h-5 w-5 text-sky-600" /><h2 className="font-bold">Sede / localização</h2></div><p className="mt-3 text-sm text-slate-700">{company.localizacao || <Missing />}</p></article><article className="rounded-2xl border border-slate-200 p-5 md:col-span-2"><h2 className="font-bold text-slate-900">Canais institucionais</h2><div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">{company.linkedin_url && <CompanyLink href={company.linkedin_url} icon={<Linkedin className="h-4 w-4" />}>LinkedIn</CompanyLink>}{company.github_url && <CompanyLink href={company.github_url} icon={<Globe2 className="h-4 w-4" />}>Website oficial</CompanyLink>}{!company.linkedin_url && !company.github_url && <Missing>Adicione os canais institucionais da empresa.</Missing>}</div></article></div>; }
+function CompanyLink({ href, icon, children }: { href: string; icon: ReactNode; children: string }) { return <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-sky-700 transition hover:border-sky-300 hover:bg-sky-50">{icon}{children}<ExternalLink className="h-3.5 w-3.5" /></a>; }
+function CompanyForm({ company, saving, onSubmit, onCancel }: { company: SessionUser; saving: boolean; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void }) { const field = "mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-base text-slate-900 outline-none transition focus:border-sky-500 focus:bg-white focus:ring-1 focus:ring-sky-500 sm:text-sm"; return <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-2"><div className="sm:col-span-2"><h2 className="text-lg font-bold text-slate-950">Editar perfil institucional</h2><p className="mt-1 text-sm text-slate-600">Actualize as informações que serão apresentadas aos candidatos.</p></div><label className="text-sm font-semibold text-slate-800">Nome da empresa *<input required minLength={2} maxLength={100} name="nome" defaultValue={company.nome} className={field} /></label><label className="text-sm font-semibold text-slate-800">Sede / localização<input maxLength={120} name="localizacao" defaultValue={company.localizacao ?? ""} placeholder="Ex.: Luanda, Angola" className={field} /></label><label className="sm:col-span-2 text-sm font-semibold text-slate-800">E-mail da conta<input disabled value={company.email} className="mt-1.5 w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2.5 text-sm text-slate-500" /></label><label className="sm:col-span-2 text-sm font-semibold text-slate-800">Sobre a empresa<textarea name="experiencia" maxLength={4000} rows={5} defaultValue={company.experiencia ?? ""} placeholder="Setor, missão, cultura e benefícios..." className={field} /></label><label className="sm:col-span-2 text-sm font-semibold text-slate-800">Áreas de actuação <span className="font-normal text-slate-500">(separadas por vírgula)</span><input name="competencias" defaultValue={company.competencias?.join(", ") ?? ""} placeholder="Ex.: Tecnologia, Consultoria" className={field} /></label><label className="text-sm font-semibold text-slate-800">Página do LinkedIn<input type="url" name="linkedin_url" defaultValue={company.linkedin_url ?? ""} placeholder="https://linkedin.com/company/..." className={field} /></label><label className="text-sm font-semibold text-slate-800">Website oficial<input type="url" name="github_url" defaultValue={company.github_url ?? ""} placeholder="https://empresa.co.ao" className={field} /></label><div className="flex flex-col-reverse gap-3 pt-2 sm:col-span-2 sm:flex-row sm:justify-end"><button type="button" onClick={onCancel} disabled={saving} className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60">Cancelar</button><button disabled={saving} className="rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-sky-700 disabled:opacity-60">{saving ? "A guardar…" : "Guardar alterações"}</button></div></form>; }
