@@ -33,14 +33,6 @@ def _is_production() -> bool:
     )
 
 
-def _debug_reset_tokens_enabled() -> bool:
-    """Nunca expõe tokens fora do desenvolvimento local explicitamente autorizado."""
-    return (
-        os.getenv("APP_ENV", "development").strip().lower() == "development"
-        and os.getenv("ENABLE_DEBUG_RESET_TOKENS", "false").strip().lower() in {"1", "true", "yes"}
-    )
-
-
 def get_auth_use_case(db: Session = Depends(get_db)):
     repo = UsuarioRepositorySQLAlchemy(db)
     return AutenticacaoUseCase(usuario_repo=repo)
@@ -271,13 +263,8 @@ def solicitar_recuperacao_senha(
         reset_link
     )
 
-    payload = {"message": msg}
-    # Apenas desenvolvimento local e configuração explícita: nunca em staging/produção.
-    if _debug_reset_tokens_enabled():
-        payload["debug_token"] = token
-        payload["debug_reset_link"] = f"/auth?mode=reset&token={token}"
-
-    return payload
+    # O token só é entregue no link de e-mail. Nunca é devolvido ao browser pela API.
+    return {"message": msg}
 
 
 @router.post("/redefinir-senha")

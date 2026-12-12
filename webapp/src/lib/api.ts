@@ -294,7 +294,7 @@ export const api = {
     return request<{ message: string }>("/api/auth/logout", { method: "POST" });
   },
   requestPasswordReset: (email: string) =>
-    request<{ message: string; debug_token?: string; debug_reset_link?: string }>("/api/auth/recuperar-senha", {
+    request<{ message: string }>("/api/auth/recuperar-senha", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email }),

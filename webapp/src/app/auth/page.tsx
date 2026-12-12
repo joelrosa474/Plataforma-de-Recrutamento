@@ -28,7 +28,6 @@ function AuthPageContent() {
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [resetToken, setResetToken] = useState("");
-  const [debugLink, setDebugLink] = useState("");
   const [registeredEmail, setRegisteredEmail] = useState("");
   const [registeredPassword, setRegisteredPassword] = useState("");
   const [registerName, setRegisterName] = useState("");
@@ -48,7 +47,10 @@ function AuthPageContent() {
     const qToken = searchParams.get("token");
     if (qMode === "reset" || qToken) {
       setMode("reset");
-      if (qToken) setResetToken(qToken);
+      if (qToken) {
+        setResetToken(qToken);
+        window.history.replaceState({}, "", "/auth?mode=reset");
+      }
     } else if (qMode === "register") {
       setMode("register");
     }
@@ -102,7 +104,6 @@ function AuthPageContent() {
     event.preventDefault();
     setError("");
     setSuccessMessage("");
-    setDebugLink("");
 
     const data = new FormData(event.currentTarget);
     const email = String(data.get("email") || "");
@@ -115,14 +116,11 @@ function AuthPageContent() {
         setLoadingSubmessage("Aguarde enquanto processamos o seu pedido.");
         const res = await api.requestPasswordReset(email);
         setSuccessMessage(res.message);
-        if (res.debug_token && process.env.NODE_ENV !== "production") {
-          setDebugLink(`/auth?mode=reset&token=${res.debug_token}`);
-        }
         return;
       }
 
       if (mode === "reset") {
-        const tokenVal = String(data.get("token") || resetToken);
+        const tokenVal = resetToken;
         const novaSenha = resetPassword;
         if (novaSenha !== resetConfirmPassword) {
           setError("As palavras-passe não coincidem. Confirme a nova palavra-passe.");
@@ -256,18 +254,6 @@ function AuthPageContent() {
           {successMessage && (
             <div className="mt-4 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800 border border-emerald-200">
               {successMessage}
-              {debugLink && (
-                <div className="mt-2 pt-2 border-t border-emerald-200">
-                  <span className="text-xs text-emerald-600 block mb-1">Ambiente Local (Atalho):</span>
-                  <Link
-                    href={debugLink}
-                    onClick={() => { setSuccessMessage(""); setDebugLink(""); }}
-                    className="font-semibold underline text-emerald-800 text-xs hover:text-emerald-950"
-                  >
-                    Clique aqui para preencher o formulário de redefinição automaticamente
-                  </Link>
-                </div>
-              )}
             </div>
           )}
 
@@ -350,17 +336,6 @@ function AuthPageContent() {
 
             {mode === "reset" && (
               <>
-                <label className="block text-sm font-medium text-slate-700">
-                  Token de Recuperação
-                  <input
-                    required
-                    name="token"
-                    value={resetToken}
-                    onChange={(e) => setResetToken(e.target.value)}
-                    placeholder="Cole aqui o token recebido"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
                 <div>
                   <label className="block text-sm font-medium text-slate-700" htmlFor="reset-password">Nova palavra-passe</label>
                   <div className="relative mt-1"><input required id="reset-password" type={showResetPassword ? "text" : "password"} name="nova_senha" value={resetPassword} onChange={(event) => setResetPassword(event.target.value)} placeholder="Crie uma palavra-passe forte" aria-describedby="reset-password-requirements" className="w-full rounded-md border border-slate-300 px-3 py-2 pr-11 text-slate-900 focus:border-sky-500 focus:outline-none" /><button type="button" onClick={() => setShowResetPassword((visible) => !visible)} aria-label={showResetPassword ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-sky-700">{showResetPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}</button></div>

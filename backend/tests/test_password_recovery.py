@@ -1,18 +1,15 @@
-import os
 import unittest
-from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from src.main import app
 from src.infrastructure.database.config import SessionLocal
 from src.infrastructure.database.models import UsuarioModel
 from src.infrastructure.security.hasher import Hasher
+from src.infrastructure.security.jwt_service import JWTService
 
 
 class TestPasswordRecovery(unittest.TestCase):
     def setUp(self):
-        self.debug_env = patch.dict(os.environ, {"APP_ENV": "development", "ENABLE_DEBUG_RESET_TOKENS": "true"}, clear=False)
-        self.debug_env.start()
         self.client = TestClient(app)
         self.db = SessionLocal()
         # Limpa usuário de teste se existir
@@ -34,7 +31,6 @@ class TestPasswordRecovery(unittest.TestCase):
         self.db.query(UsuarioModel).filter(UsuarioModel.email == "recovery_test@empresa.com").delete()
         self.db.commit()
         self.db.close()
-        self.debug_env.stop()
 
     def test_solicitar_e_redefinir_senha_com_sucesso(self):
         # 1. Solicita recuperação de senha
@@ -42,8 +38,8 @@ class TestPasswordRecovery(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         payload = res.json()
         self.assertIn("message", payload)
-        self.assertIn("debug_token", payload)
-        token = payload["debug_token"]
+        self.assertNotIn("debug_token", payload)
+        token = JWTService.criar_token_recuperacao_senha(self.usuario.id, self.usuario.senha_hash)
 
         # 2. Redefine a senha com o token recebido
         res_reset = self.client.post("/api/auth/redefinir-senha", json={
@@ -69,9 +65,8 @@ class TestPasswordRecovery(unittest.TestCase):
         })
         self.assertEqual(res_reuse.status_code, 400)
 
-    def test_pedido_recuperacao_nao_expoe_token_sem_flag_de_desenvolvimento(self):
-        with patch.dict(os.environ, {"ENABLE_DEBUG_RESET_TOKENS": "false"}, clear=False):
-            res = self.client.post("/api/auth/recuperar-senha", json={"email": "recovery_test@empresa.com"})
+    def test_pedido_recuperacao_nunca_expoe_token(self):
+        res = self.client.post("/api/auth/recuperar-senha", json={"email": "recovery_test@empresa.com"})
         self.assertEqual(res.status_code, 200)
         self.assertNotIn("debug_token", res.json())
 
