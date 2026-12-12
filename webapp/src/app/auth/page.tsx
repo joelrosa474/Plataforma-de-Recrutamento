@@ -37,6 +37,10 @@ function AuthPageContent() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showRegisterPassword, setShowRegisterPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetConfirmPassword, setResetConfirmPassword] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [showResetConfirmPassword, setShowResetConfirmPassword] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -89,6 +93,10 @@ function AuthPageContent() {
   const passwordsMatch = confirmPassword.length > 0 && registerPassword === confirmPassword;
   const registerEmailIsValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(registerEmail);
   const isRegistrationFormValid = Boolean(registerName.trim()) && registerEmailIsValid && passwordIsStrong && passwordsMatch;
+  const resetRequirements = passwordRequirements(resetPassword);
+  const resetPasswordIsStrong = resetPassword.length > 0 && resetRequirements.every((requirement) => requirement.valid) && !validatePassword(resetPassword);
+  const resetPasswordsMatch = resetConfirmPassword.length > 0 && resetPassword === resetConfirmPassword;
+  const isResetFormValid = Boolean(resetToken.trim()) && resetPasswordIsStrong && resetPasswordsMatch;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,7 +123,11 @@ function AuthPageContent() {
 
       if (mode === "reset") {
         const tokenVal = String(data.get("token") || resetToken);
-        const novaSenha = String(data.get("nova_senha") || "");
+        const novaSenha = resetPassword;
+        if (novaSenha !== resetConfirmPassword) {
+          setError("As palavras-passe não coincidem. Confirme a nova palavra-passe.");
+          return;
+        }
         const pwError = validatePassword(novaSenha);
         if (pwError) {
           setError(pwError);
@@ -126,6 +138,7 @@ function AuthPageContent() {
         setLoadingSubmessage("A sua segurança é a nossa prioridade.");
         const res = await api.resetPassword(tokenVal, novaSenha);
         setSuccessMessage(res.message);
+        setLoading(false);
         setMode("login");
         return;
       }
@@ -237,7 +250,7 @@ function AuthPageContent() {
             {mode === "login" && "Aceda às vagas e acompanhe o seu processo de recrutamento."}
             {mode === "register" && "Junte-se à plataforma como candidato ou recrutador."}
             {mode === "forgot" && "Indique o seu e-mail para receber um link de redefinição."}
-            {mode === "reset" && "Insira o token de segurança e a sua nova palavra-passe."}
+            {mode === "reset" && "Defina uma nova palavra-passe forte. O link recebido expira em 15 minutos."}
           </p>
 
           {successMessage && (
@@ -348,23 +361,23 @@ function AuthPageContent() {
                     className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-xs text-slate-900 focus:border-sky-500 focus:outline-none"
                   />
                 </label>
-                <label className="block text-sm font-medium text-slate-700">
-                  Nova Palavra-passe
-                  <input
-                    required
-                    type="password"
-                    name="nova_senha"
-                    placeholder="Mínimo 8 caracteres"
-                    className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:border-sky-500 focus:outline-none"
-                  />
-                </label>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700" htmlFor="reset-password">Nova palavra-passe</label>
+                  <div className="relative mt-1"><input required id="reset-password" type={showResetPassword ? "text" : "password"} name="nova_senha" value={resetPassword} onChange={(event) => setResetPassword(event.target.value)} placeholder="Crie uma palavra-passe forte" aria-describedby="reset-password-requirements" className="w-full rounded-md border border-slate-300 px-3 py-2 pr-11 text-slate-900 focus:border-sky-500 focus:outline-none" /><button type="button" onClick={() => setShowResetPassword((visible) => !visible)} aria-label={showResetPassword ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-sky-700">{showResetPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}</button></div>
+                  <ul id="reset-password-requirements" aria-live="polite" className="mt-2 grid grid-cols-1 gap-1 text-xs sm:grid-cols-2">{resetRequirements.map((requirement) => <li key={requirement.label} className={`flex items-center gap-1.5 ${requirement.valid ? "text-emerald-700" : "text-slate-500"}`}>{requirement.valid ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}{requirement.label}</li>)}</ul>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700" htmlFor="reset-confirm-password">Confirmar nova palavra-passe</label>
+                  <div className="relative mt-1"><input required id="reset-confirm-password" type={showResetConfirmPassword ? "text" : "password"} value={resetConfirmPassword} onChange={(event) => setResetConfirmPassword(event.target.value)} placeholder="Repita a nova palavra-passe" className={`w-full rounded-md border px-3 py-2 pr-11 text-slate-900 focus:outline-none ${resetConfirmPassword && !resetPasswordsMatch ? "border-red-400 focus:border-red-500" : "border-slate-300 focus:border-sky-500"}`} /><button type="button" onClick={() => setShowResetConfirmPassword((visible) => !visible)} aria-label={showResetConfirmPassword ? "Ocultar confirmação da palavra-passe" : "Mostrar confirmação da palavra-passe"} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500 hover:text-sky-700">{showResetConfirmPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}</button></div>
+                  {resetConfirmPassword && <p role={resetPasswordsMatch ? undefined : "alert"} className={`mt-1 text-xs ${resetPasswordsMatch ? "text-emerald-700" : "text-red-600"}`}>{resetPasswordsMatch ? "As palavras-passe coincidem." : "As palavras-passe não coincidem."}</p>}
+                </div>
               </>
             )}
 
             {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700 border border-red-200">{error}</p>}
 
             <button
-              disabled={loading || (mode === "register" && !isRegistrationFormValid)}
+              disabled={loading || (mode === "register" && !isRegistrationFormValid) || (mode === "reset" && !isResetFormValid)}
               className="w-full rounded-md bg-sky-600 py-2.5 text-sm font-bold text-white transition hover:bg-sky-700 disabled:opacity-60"
             >
               {mode === "login" ? "Entrar" : mode === "register" ? "Criar conta" : mode === "forgot" ? "Enviar link de recuperação" : "Redefinir palavra-passe"}

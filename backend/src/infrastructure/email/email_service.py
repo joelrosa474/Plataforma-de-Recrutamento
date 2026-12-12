@@ -324,10 +324,22 @@ class EmailService(EmailServicePort):
 
         <p style="font-size: 13px; color: #94a3b8; margin-bottom: 0;">
           🔒 <strong>Segurança:</strong> Se você não solicitou esta redefinição, nenhuma ação é necessária. 
-          A sua conta continua segura e este link expirará automaticamente.
+          A sua conta continua segura e este link expira em 15 minutos.
         </p>
         """
-        corpo_texto = f"""Olá {nome},\n\nRecebemos um pedido de redefinição de palavra-passe. Aceda ao link para continuar:\n{link_redefinicao}\n\nSe não solicitou, ignore esta mensagem."""
+        corpo_texto = f"""Olá {nome},\n\nRecebemos um pedido de redefinição de palavra-passe. Aceda ao link para continuar (válido por 15 minutos):\n{link_redefinicao}\n\nSe não solicitou, ignore esta mensagem."""
+        return self.enviar_email(destinatario, assunto, corpo_html, corpo_texto)
+
+    def enviar_alerta_alteracao_senha(self, destinatario: str, nome: str) -> bool:
+        """Alerta o utilizador após uma redefinição concluída, sem expor dados sensíveis."""
+        safe_nome = html.escape(nome or "Utilizador")
+        assunto = "A sua palavra-passe foi alterada"
+        corpo_html = f"""
+        <h2 style="color: #0f172a; margin-top: 0;">Olá, {safe_nome}!</h2>
+        <p>A palavra-passe da sua conta foi alterada com sucesso.</p>
+        <p>Se não foi você quem realizou esta alteração, entre em contacto com o suporte da plataforma imediatamente.</p>
+        """
+        corpo_texto = f"Olá {nome},\n\nA palavra-passe da sua conta foi alterada com sucesso. Se não foi você, contacte o suporte imediatamente."
         return self.enviar_email(destinatario, assunto, corpo_html, corpo_texto)
 
     def enviar_boas_vindas(

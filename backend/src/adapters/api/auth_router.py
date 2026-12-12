@@ -2,7 +2,7 @@ import os
 import hashlib
 import logging
 from typing import List, Literal, Optional
-from fastapi import APIRouter, HTTPException, Depends, Response, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Depends, Response, BackgroundTasks, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.orm import Session
@@ -21,6 +21,7 @@ from src.infrastructure.email.email_service import EmailService
 logger = logging.getLogger("rh_api")
 router = APIRouter(prefix="/api/auth", tags=["Autenticação"])
 RATE_LIMITER = AuthRateLimiter(max_attempts=5, window_seconds=60)
+PASSWORD_RESET_RATE_LIMITER = AuthRateLimiter(max_attempts=3, window_seconds=15 * 60)
 email_service = EmailService()
 
 
@@ -29,6 +30,14 @@ def _is_production() -> bool:
         os.getenv("APP_ENV", "development").strip().lower() == "production"
         or bool(os.getenv("RENDER"))
         or bool(os.getenv("VERCEL"))
+    )
+
+
+def _debug_reset_tokens_enabled() -> bool:
+    """Nunca expõe tokens fora do desenvolvimento local explicitamente autorizado."""
+    return (
+        os.getenv("APP_ENV", "development").strip().lower() == "development"
+        and os.getenv("ENABLE_DEBUG_RESET_TOKENS", "false").strip().lower() in {"1", "true", "yes"}
     )
 
 
@@ -228,12 +237,19 @@ def logout(response: Response):
 @router.post("/recuperar-senha")
 def solicitar_recuperacao_senha(
     request: RecuperarSenhaRequest,
+    http_request: Request,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
     """Gera token temporário e assinado para recuperação de palavra-passe e despacha e-mail transacional."""
+    email = request.email.strip().lower()
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    if not PASSWORD_RESET_RATE_LIMITER.allow(f"{client_ip}:{email}"):
+        logger.warning("password_reset_rate_limited", extra={"client_ip": client_ip})
+        raise HTTPException(status_code=429, detail="Foram solicitados demasiados links. Tente novamente dentro de alguns minutos.")
+
     repo = UsuarioRepositorySQLAlchemy(db)
-    user = repo.buscar_por_email(request.email.strip().lower())
+    user = repo.buscar_por_email(email)
     
     # Prevenção contra enumeração de usuários: sempre responde com mensagem genérica positiva
     msg = "Se o endereço estiver registado na nossa plataforma, enviámos um link com instruções para redefinir a palavra-passe."
@@ -242,7 +258,7 @@ def solicitar_recuperacao_senha(
         return {"message": msg}
 
     token = JWTService.criar_token_recuperacao_senha(user.id, user.senha_hash or "")
-    logger.info(f"Token de recuperação gerado para {user.email}")
+    logger.info("password_reset_requested", extra={"user_id": user.id, "client_ip": client_ip})
 
     frontend_url = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
     reset_link = f"{frontend_url}/auth?mode=reset&token={token}"
@@ -256,8 +272,8 @@ def solicitar_recuperacao_senha(
     )
 
     payload = {"message": msg}
-    # Em ambiente de desenvolvimento disponibiliza o token para testes locais
-    if not _is_production():
+    # Apenas desenvolvimento local e configuração explícita: nunca em staging/produção.
+    if _debug_reset_tokens_enabled():
         payload["debug_token"] = token
         payload["debug_reset_link"] = f"/auth?mode=reset&token={token}"
 
@@ -265,7 +281,7 @@ def solicitar_recuperacao_senha(
 
 
 @router.post("/redefinir-senha")
-def redefinir_senha(request: RedefinirSenhaRequest, db: Session = Depends(get_db)):
+def redefinir_senha(request: RedefinirSenhaRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     """Aplica nova senha a partir de token assinado e válido."""
     try:
         user_id, pwh_prefix = JWTService.verificar_token_recuperacao_senha(request.token)
@@ -286,6 +302,8 @@ def redefinir_senha(request: RedefinirSenhaRequest, db: Session = Depends(get_db
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     repo.salvar(user)
+    logger.info("password_reset_completed", extra={"user_id": user.id})
+    background_tasks.add_task(email_service.enviar_alerta_alteracao_senha, user.email, user.nome)
     return {"message": "Palavra-passe redefinida com sucesso. Pode agora iniciar sessão com as novas credenciais."}
 
 

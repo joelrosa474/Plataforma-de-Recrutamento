@@ -1,4 +1,6 @@
+import os
 import unittest
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from src.main import app
@@ -9,6 +11,8 @@ from src.infrastructure.security.hasher import Hasher
 
 class TestPasswordRecovery(unittest.TestCase):
     def setUp(self):
+        self.debug_env = patch.dict(os.environ, {"APP_ENV": "development", "ENABLE_DEBUG_RESET_TOKENS": "true"}, clear=False)
+        self.debug_env.start()
         self.client = TestClient(app)
         self.db = SessionLocal()
         # Limpa usuário de teste se existir
@@ -30,6 +34,7 @@ class TestPasswordRecovery(unittest.TestCase):
         self.db.query(UsuarioModel).filter(UsuarioModel.email == "recovery_test@empresa.com").delete()
         self.db.commit()
         self.db.close()
+        self.debug_env.stop()
 
     def test_solicitar_e_redefinir_senha_com_sucesso(self):
         # 1. Solicita recuperação de senha
@@ -63,6 +68,12 @@ class TestPasswordRecovery(unittest.TestCase):
             "nova_senha": "OutraSenha@789"
         })
         self.assertEqual(res_reuse.status_code, 400)
+
+    def test_pedido_recuperacao_nao_expoe_token_sem_flag_de_desenvolvimento(self):
+        with patch.dict(os.environ, {"ENABLE_DEBUG_RESET_TOKENS": "false"}, clear=False):
+            res = self.client.post("/api/auth/recuperar-senha", json={"email": "recovery_test@empresa.com"})
+        self.assertEqual(res.status_code, 200)
+        self.assertNotIn("debug_token", res.json())
 
 
 if __name__ == "__main__":

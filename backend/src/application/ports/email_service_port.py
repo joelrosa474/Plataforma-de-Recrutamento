@@ -27,6 +27,11 @@ class EmailServicePort(ABC):
         pass
 
     @abstractmethod
+    def enviar_alerta_alteracao_senha(self, destinatario: str, nome: str) -> bool:
+        """Alerta o utilizador após alteração de palavra-passe."""
+        pass
+
+    @abstractmethod
     def enviar_boas_vindas(
         self,
         destinatario: str,
